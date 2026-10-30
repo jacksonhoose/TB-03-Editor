@@ -1,5 +1,11 @@
 import type { Pattern } from "../pattern/model";
-import { patternToEvents } from "./events";
+import { patternToEvents, SLIDE_CC, type NoteEvent } from "./events";
+
+function midiBytes(e: NoteEvent, ch: number): Uint8Array {
+  if (e.type === "on") return Uint8Array.from([0x90 | ch, e.note, e.velocity]);
+  if (e.type === "off") return Uint8Array.from([0x80 | ch, e.note, 0]);
+  return Uint8Array.from([0xb0 | ch, e.controller, e.value]);
+}
 
 export interface PreviewDeps {
   /** Send raw MIDI bytes, optionally at a scheduled high-res timestamp. */
@@ -64,6 +70,9 @@ export class PreviewEngine {
     this.nextPassStart = this.deps.now() + START_DELAY_MS;
     this.pending = [];
     this.passes = [];
+    // Fresh session: don't carry note-offs from a previous play. (flushNotes
+    // can't clear this itself — the delayed safety flush needs it to persist.)
+    this.notesUsed.clear();
     this.timer = setInterval(() => this.tick(), TICK_MS);
     this.tick();
   }
@@ -94,8 +103,12 @@ export class PreviewEngine {
 
   /** Generates and dispatches due events. Public so tests can drive time manually. */
   tick(): void {
-    const horizon = this.deps.now() + HORIZON_MS;
-    while (this.nextPassStart < horizon) this.generatePass();
+    const now = this.deps.now();
+    const horizon = now + HORIZON_MS;
+    // Guard against a zero/negative loop length (bad tempo) spinning forever.
+    let guard = 0;
+    while (this.nextPassStart < horizon && guard++ < 10000) this.generatePass();
+    this.passes = this.passes.filter((p) => p.start + p.loopMs > now);
     let dispatched = 0;
     while (dispatched < this.pending.length && this.pending[dispatched].at < horizon) {
       const e = this.pending[dispatched++];
@@ -109,16 +122,16 @@ export class PreviewEngine {
     const pattern = this.deps.getPattern();
     const channel = this.deps.getChannel();
     this.lastChannel = channel;
-    const { events, loopMs } = patternToEvents(pattern, this.deps.getBpm());
+    const bpm = this.deps.getBpm();
+    const { events, loopMs } = patternToEvents(pattern, bpm);
+    if (!(loopMs > 0)) {
+      // Degenerate tempo; advance past the horizon so the loop in tick() ends.
+      this.nextPassStart += HORIZON_MS + 1;
+      return;
+    }
     const ch = channel - 1;
     for (const e of events) {
-      this.pending.push({
-        at: this.nextPassStart + e.time,
-        data:
-          e.type === "on"
-            ? Uint8Array.from([0x90 | ch, e.note, e.velocity])
-            : Uint8Array.from([0x80 | ch, e.note, 0]),
-      });
+      this.pending.push({ at: this.nextPassStart + e.time, data: midiBytes(e, ch) });
     }
     this.pending.sort((a, b) => a.at - b.at);
     this.passes.push({
@@ -135,6 +148,7 @@ export class PreviewEngine {
     for (const note of this.notesUsed) {
       this.deps.send(Uint8Array.from([0x80 | ch, note, 0]));
     }
-    this.deps.send(Uint8Array.from([0xb0 | ch, 123, 0]));
+    this.deps.send(Uint8Array.from([0xb0 | ch, SLIDE_CC, 0])); // clear slide state
+    this.deps.send(Uint8Array.from([0xb0 | ch, 123, 0])); // all notes off
   }
 }

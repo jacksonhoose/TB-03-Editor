@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Pattern, Step } from "../core/pattern/model";
-import { parsePatternPrm } from "../core/pattern/prm";
+import { PLAYABLE_MAX, PLAYABLE_MIN, type Pattern, type Step } from "../core/pattern/model";
 import { clonePattern, cycleGate, updateStep } from "../core/pattern/edit";
+import {
+  apply as applyHistory,
+  commitGesture,
+  freshHistory,
+  type History,
+  previewPresent,
+  redo as redoHistory,
+  undo as undoHistory,
+} from "../core/editor/history";
+import { demoPattern } from "../core/pattern/demoPattern";
 import { PreviewEngine } from "../core/sequencer/engine";
 import { midiStore, useMidi } from "../app/midiStore";
 import { libraryStore } from "../app/libraryStore";
@@ -10,19 +19,12 @@ import { Transport } from "./Transport";
 import { Grid } from "./Grid";
 import { Keyboard } from "./Keyboard";
 import { Tools } from "./Tools";
-import factoryPattern from "../core/pattern/fixtures/TB03_PTN1_01.PRM?raw";
 
-interface History {
-  past: Pattern[];
-  present: Pattern;
-  future: Pattern[];
-}
-
-const HISTORY_LIMIT = 100;
-
-// The engine pulls live values at schedule time; the component mirrors its
-// state into this object so the core stays free of React.
-const live = { pattern: parsePatternPrm(factoryPattern), bpm: 130, channel: 2 };
+// Module-scope so the engine can read live values with no React dependency, and
+// so the working pattern + undo history survive leaving and re-entering the Edit
+// view (the component remounts, but these persist).
+const live = { pattern: demoPattern(), bpm: 130, channel: 2 };
+let liveHistory: History<Pattern> = freshHistory(live.pattern);
 
 const engine = new PreviewEngine({
   send: (data, at) => midiStore.send(data, at),
@@ -37,34 +39,38 @@ export function EditorApp() {
   const midi = useMidi();
   const { editingId, editingName, loadRequest } = useSession();
   const [savedMark, setSavedMark] = useState<{ pattern: Pattern; name: string } | null>(null);
-  const [history, setHistory] = useState<History>({ past: [], present: live.pattern, future: [] });
-  const [bpm, setBpm] = useState(130);
+  const [history, setHistory] = useState<History<Pattern>>(() => liveHistory);
+  const [bpm, setBpm] = useState(() => live.bpm);
   const [playing, setPlaying] = useState(false);
   const [playhead, setPlayhead] = useState<number | null>(null);
   const [selected, setSelected] = useState(0);
+  const presentRef = useRef(history.present);
   const gestureBase = useRef<Pattern | null>(null);
   const clipboard = useRef<Pattern | null>(null);
 
   const pattern = history.present;
   const channel = midi.detectedChannel ?? 2;
 
+  // Mirror React state out to the module singletons the engine reads, and keep
+  // presentRef current for gesture capture (both updated after commit).
   useEffect(() => {
     live.pattern = pattern;
     live.bpm = bpm;
     live.channel = channel;
-  }, [pattern, bpm, channel]);
+    liveHistory = history;
+    presentRef.current = pattern;
+  }, [history, pattern, bpm, channel]);
 
-  // Hand-off from the library: a loadRequest in the session store replaces the
-  // working pattern (through history, so it's undoable). This synchronizes with
-  // an external store, which is exactly what effects are for.
+  // Library hand-off: loading a pattern is a hard history boundary (you can't
+  // undo back into the previously-edited pattern), which keeps editing identity
+  // and content consistent — otherwise undo could desync them and a Save would
+  // overwrite the wrong library entry.
   useEffect(() => {
     if (!loadRequest) return;
+    // Synchronizing local editor state with the external session store is the
+    // intended use of an effect; resetting history on load is deliberate.
     // oxlint-disable-next-line react/set-state-in-effect
-    setHistory((h) => ({
-      past: [...h.past.slice(-(HISTORY_LIMIT - 1)), h.present],
-      present: clonePattern(loadRequest.pattern),
-      future: [],
-    }));
+    setHistory(freshHistory(clonePattern(loadRequest.pattern)));
     setSelected(0);
     setSavedMark(null);
     session.consumeLoadRequest();
@@ -73,76 +79,52 @@ export function EditorApp() {
   const save = useCallback(
     async (asCopy: boolean) => {
       const name = asCopy && editingId ? `${editingName} copy` : editingName;
-      const entry = await libraryStore.savePattern(live.pattern, {
-        id: asCopy ? undefined : (editingId ?? undefined),
-        name,
-      });
-      session.setEditingId(entry.id);
-      if (asCopy) session.setEditingName(entry.name);
-      setSavedMark({ pattern: live.pattern, name: entry.name });
+      try {
+        const entry = await libraryStore.savePattern(live.pattern, {
+          id: asCopy ? undefined : (editingId ?? undefined),
+          name,
+        });
+        session.setEditingId(entry.id);
+        if (asCopy) session.setEditingName(entry.name);
+        setSavedMark({ pattern: live.pattern, name: entry.name });
+      } catch {
+        // libraryStore already surfaced the error; don't mark as saved.
+      }
     },
     [editingId, editingName],
   );
 
-  const apply = useCallback((next: Pattern) => {
-    setHistory((h) => ({
-      past: [...h.past.slice(-(HISTORY_LIMIT - 1)), h.present],
-      present: next,
-      future: [],
-    }));
-  }, []);
+  const apply = useCallback((next: Pattern) => setHistory((h) => applyHistory(h, next)), []);
+  const undo = useCallback(() => setHistory(undoHistory), []);
+  const redo = useCallback(() => setHistory(redoHistory), []);
 
-  const undo = useCallback(() => {
-    setHistory((h) =>
-      h.past.length
-        ? { past: h.past.slice(0, -1), present: h.past.at(-1)!, future: [h.present, ...h.future] }
-        : h,
-    );
-  }, []);
-
-  const redo = useCallback(() => {
-    setHistory((h) =>
-      h.future.length
-        ? { past: [...h.past, h.present], present: h.future[0], future: h.future.slice(1) }
-        : h,
-    );
-  }, []);
-
-  // Gestures (pitch drags) preview without flooding history, then commit once.
+  // Gestures (pitch drags) preview directly onto `present`, then commit once as
+  // a single undo step. Ref read/write happens in event handlers, never inside a
+  // state updater, so React's double-invocation can't corrupt it.
   const beginGesture = useCallback(() => {
-    setHistory((h) => {
-      gestureBase.current = h.present;
-      return h;
-    });
+    gestureBase.current = presentRef.current;
   }, []);
 
   const previewStep = useCallback((index: number, change: Partial<Step>) => {
-    setHistory((h) => ({ ...h, present: updateStep(h.present, index, change) }));
+    setHistory((h) => previewPresent(h, updateStep(h.present, index, change)));
   }, []);
 
   const endGesture = useCallback(() => {
-    setHistory((h) => {
-      const base = gestureBase.current;
-      gestureBase.current = null;
-      if (!base || base === h.present) return h;
-      return { past: [...h.past.slice(-(HISTORY_LIMIT - 1)), base], present: h.present, future: [] };
-    });
+    const base = gestureBase.current;
+    gestureBase.current = null;
+    if (base == null) return;
+    setHistory((h) => commitGesture(h, base));
   }, []);
 
   const togglePlay = useCallback(() => {
-    setPlaying((was) => {
-      if (was) {
-        engine.stop();
-        setPlayhead(null);
-      } else {
-        engine.start();
-      }
-      return !was;
-    });
+    setPlaying((was) => !was);
   }, []);
 
+  // Drive the engine from the `playing` flag so start/stop happen outside a
+  // state updater (keeping updaters pure).
   useEffect(() => {
     if (!playing) return;
+    engine.start();
     let raf = 0;
     let last: number | null = null;
     const frame = () => {
@@ -154,7 +136,11 @@ export function EditorApp() {
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      engine.stop();
+      setPlayhead(null);
+    };
   }, [playing]);
 
   useEffect(() => () => engine.stop(), []);
@@ -163,11 +149,11 @@ export function EditorApp() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLElement && /input|select|textarea/i.test(e.target.tagName)) return;
+      if (e.target instanceof HTMLElement && /^(input|select|textarea)$/i.test(e.target.tagName)) return;
       if (e.code === "Space") {
         e.preventDefault();
         togglePlay();
-      } else if (e.metaKey && e.key === "z") {
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) redo();
         else undo();
@@ -181,9 +167,8 @@ export function EditorApp() {
     (key: number) => {
       setHistory((h) => {
         const step = h.present.steps[selected];
-        const note = Math.min(84, Math.max(12, Math.floor(step.note / 12) * 12 + key));
-        const next = updateStep(h.present, selected, { state: "note", note });
-        return { past: [...h.past.slice(-(HISTORY_LIMIT - 1)), h.present], present: next, future: [] };
+        const note = Math.min(PLAYABLE_MAX, Math.max(PLAYABLE_MIN, Math.floor(step.note / 12) * 12 + key));
+        return applyHistory(h, updateStep(h.present, selected, { state: "note", note }));
       });
       setSelected((s) => (s >= pattern.endStep ? 0 : s + 1));
     },
@@ -227,7 +212,7 @@ export function EditorApp() {
         onCycleGate={(i) => apply(cycleGate(pattern, i))}
         onToggle={(i, key) => apply(updateStep(pattern, i, { [key]: !pattern.steps[i][key] }))}
         onOctave={(i, delta) =>
-          apply(updateStep(pattern, i, { note: Math.min(84, Math.max(12, pattern.steps[i].note + delta)) }))
+          apply(updateStep(pattern, i, { note: Math.min(PLAYABLE_MAX, Math.max(PLAYABLE_MIN, pattern.steps[i].note + delta)) }))
         }
         onGestureStart={beginGesture}
         onGesturePreview={previewStep}

@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import type { Pattern, Step } from "../core/pattern/model";
+import { PLAYABLE_MAX, PLAYABLE_MIN, type Pattern, type Step } from "../core/pattern/model";
 import { noteName } from "../core/pattern/notes";
 
 interface Props {
@@ -132,10 +132,18 @@ function NoteCell({
         if (!drag.current) return;
         const delta = Math.round((drag.current.startY - e.clientY) / DRAG_PX_PER_SEMITONE);
         // Chart-recognized range is 12-108, but the hardware itself plays 12-84.
-        const note = Math.min(84, Math.max(12, drag.current.startNote + delta));
+        const note = Math.min(PLAYABLE_MAX, Math.max(PLAYABLE_MIN, drag.current.startNote + delta));
         if (note !== step.note) onGesturePreview(index, { note });
       }}
       onPointerUp={() => {
+        if (!drag.current) return;
+        drag.current = null;
+        onGestureEnd();
+      }}
+      // A cancelled pointer (touch interruption, OS gesture) still commits what
+      // was previewed, so the edit stays a single undoable step.
+      onPointerCancel={() => {
+        if (!drag.current) return;
         drag.current = null;
         onGestureEnd();
       }}

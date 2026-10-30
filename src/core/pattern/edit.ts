@@ -1,4 +1,4 @@
-import { STEP_COUNT, type Pattern, type Step, type StepState } from "./model";
+import { PLAYABLE_MAX, PLAYABLE_MIN, STEP_COUNT, type Pattern, type Step, type StepState } from "./model";
 
 /** Pure pattern edits. Every function returns a new Pattern. */
 
@@ -14,9 +14,11 @@ export function cycleGate(pattern: Pattern, index: number): Pattern {
 }
 
 export function transpose(pattern: Pattern, semitones: number): Pattern {
+  // Clamp to the hardware's playable range so a transposed pattern stays
+  // writable to the device (matches the editor's note entry).
   const steps = pattern.steps.map((s) => ({
     ...s,
-    note: Math.min(127, Math.max(0, s.note + semitones)),
+    note: Math.min(PLAYABLE_MAX, Math.max(PLAYABLE_MIN, s.note + semitones)),
   }));
   return { ...pattern, steps };
 }

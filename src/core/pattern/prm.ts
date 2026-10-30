@@ -1,4 +1,4 @@
-import { STEP_COUNT, type Pattern, type Step, type StepState } from "./model";
+import { NOTE_MAX, NOTE_MIN, STEP_COUNT, type Pattern, type Step, type StepState } from "./model";
 
 /**
  * Codec for the TB-03's backup-mode pattern files (TB03_PTN{1-4}_{01-24}.PRM).
@@ -19,7 +19,9 @@ const CODE_TO_STATE: StepState[] = ["rest", "note", "tie"];
 const STEP_LINE = /^STEP (\d+)\t= STATE=(\d+) NOTE=(\d+) ACCENT=([01]) SLIDE=([01])$/;
 
 export function parsePatternPrm(text: string): Pattern {
-  const lines = text.split("\n");
+  // Tolerate CRLF (a file round-tripped through a Windows editor) — device
+  // files are LF, and serialize() always emits LF, so byte-identity holds there.
+  const lines = text.split("\n").map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
   if (lines.at(-1) === "") lines.pop();
   if (lines.length !== 2 + STEP_COUNT) {
     throw new Error(`Expected ${2 + STEP_COUNT} lines, got ${lines.length}`);
@@ -46,9 +48,19 @@ export function parsePatternPrm(text: string): Pattern {
 }
 
 export function serializePatternPrm(pattern: Pattern): string {
+  // Last line of defense before bytes reach a device slot: never emit a file
+  // the hardware couldn't have written itself.
   if (pattern.steps.length !== STEP_COUNT) {
     throw new Error(`Pattern must have exactly ${STEP_COUNT} steps`);
   }
+  if (!Number.isInteger(pattern.endStep) || pattern.endStep < 0 || pattern.endStep >= STEP_COUNT) {
+    throw new Error(`END_STEP out of range: ${pattern.endStep}`);
+  }
+  pattern.steps.forEach((s, i) => {
+    if (!Number.isInteger(s.note) || s.note < NOTE_MIN || s.note > NOTE_MAX) {
+      throw new Error(`Step ${i + 1}: NOTE must be an integer ${NOTE_MIN}-${NOTE_MAX}, got ${s.note}`);
+    }
+  });
   const lines = [
     `END_STEP\t= ${pattern.endStep}`,
     `TRIPLET\t= ${pattern.triplet ? 1 : 0}`,

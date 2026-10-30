@@ -28,11 +28,11 @@ describe("pattern edits", () => {
     expect(p.steps[0].state).toBe("note");
   });
 
-  it("transpose shifts every step and clamps at the MIDI range", () => {
-    const p = transpose(withNotes([36, 126]), 12);
+  it("transpose shifts every step and clamps to the playable 12-84 range", () => {
+    const p = transpose(withNotes([36, 80]), 12);
     expect(p.steps[0].note).toBe(48);
-    expect(p.steps[1].note).toBe(127);
-    expect(transpose(withNotes([3]), -12).steps[0].note).toBe(0);
+    expect(p.steps[1].note).toBe(84); // clamped up at 84, not 92
+    expect(transpose(withNotes([20]), -12).steps[0].note).toBe(12); // clamped down at 12, not 8
   });
 
   it("rotate moves only the active steps", () => {

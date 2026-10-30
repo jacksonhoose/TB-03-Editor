@@ -31,6 +31,14 @@ function twoNotePattern(): Pattern {
   return p;
 }
 
+function slidePattern(): Pattern {
+  const p = emptyPattern();
+  p.steps[0] = { state: "note", note: 36, accent: false, slide: true };
+  p.steps[1] = { state: "note", note: 48, accent: false, slide: false };
+  p.endStep = 1;
+  return p;
+}
+
 describe("PreviewEngine", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -116,5 +124,44 @@ describe("PreviewEngine", () => {
     const { engine } = makeEngine(twoNotePattern());
     engine.start();
     expect(engine.position()).toBeNull();
+  });
+
+  it("dispatches CC102 on the configured channel for slides", () => {
+    const { engine, sent } = makeEngine(slidePattern());
+    engine.start();
+    const cc = sent.filter((s) => s.data[0] === 0xb3 && s.data[1] === 102);
+    expect(cc.some((s) => s.data[2] === 127)).toBe(true); // engaged for the slide
+    engine.stop();
+  });
+
+  it("clears slide state (CC102=0) and sends all-notes-off on stop", () => {
+    const { engine, sent } = makeEngine(slidePattern());
+    engine.start();
+    sent.length = 0;
+    engine.stop();
+    expect(sent).toContainEqual({ data: [0xb3, 102, 0], at: undefined });
+    expect(sent.at(-1)?.data).toEqual([0xb3, 123, 0]);
+  });
+
+  it("does not flush notes from a previous play session after restart", () => {
+    const pattern = twoNotePattern();
+    const { engine, sent } = makeEngine(pattern);
+    engine.start();
+    engine.stop();
+    // switch to a pattern using a different note, play and stop again
+    pattern.steps[0] = { state: "note", note: 60, accent: false, slide: false };
+    pattern.steps[1] = { state: "rest", note: 48, accent: false, slide: false };
+    engine.start();
+    sent.length = 0;
+    engine.stop();
+    const offNotes = sent.filter((s) => (s.data[0] & 0xf0) === 0x80).map((s) => s.data[1]);
+    expect(offNotes).toContain(60);
+    expect(offNotes).not.toContain(36); // from the first session, already cleared
+  });
+
+  it("does not hang on a degenerate (zero) tempo", () => {
+    const { engine } = makeEngine(twoNotePattern(), 0);
+    expect(() => engine.start()).not.toThrow();
+    engine.stop();
   });
 });

@@ -1,5 +1,14 @@
 export const STEP_COUNT = 16;
 
+/** Valid stored MIDI note values in a .PRM file (what the device can hold). */
+export const NOTE_MIN = 0;
+export const NOTE_MAX = 127;
+/** The range the TB-03 actually plays; the editor clamps user entry to this. */
+export const PLAYABLE_MIN = 12;
+export const PLAYABLE_MAX = 84;
+/** Placeholder pitch the device stores on rest steps. */
+export const REST_NOTE = 48;
+
 export type StepState = "rest" | "note" | "tie";
 
 export interface Step {
@@ -24,7 +33,7 @@ export function emptyPattern(): Pattern {
     triplet: false,
     steps: Array.from({ length: STEP_COUNT }, () => ({
       state: "rest" as StepState,
-      note: 36,
+      note: REST_NOTE,
       accent: false,
       slide: false,
     })),
