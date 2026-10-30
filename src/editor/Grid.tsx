@@ -46,10 +46,10 @@ export function Grid(props: Props) {
       <Lane label="Oct">
         {steps.map((step, i) => (
           <span key={i} className={`oct-cell ${inactive(pattern, i)}`}>
-            <button onClick={() => props.onOctave(i, 12)} disabled={step.note > 115} aria-label={`Step ${i + 1} octave up`}>
+            <button onClick={() => props.onOctave(i, 12)} disabled={step.note > 72} aria-label={`Step ${i + 1} octave up`}>
               ▲
             </button>
-            <button onClick={() => props.onOctave(i, -12)} disabled={step.note < 12} aria-label={`Step ${i + 1} octave down`}>
+            <button onClick={() => props.onOctave(i, -12)} disabled={step.note < 24} aria-label={`Step ${i + 1} octave down`}>
               ▼
             </button>
           </span>
@@ -131,7 +131,8 @@ function NoteCell({
       onPointerMove={(e) => {
         if (!drag.current) return;
         const delta = Math.round((drag.current.startY - e.clientY) / DRAG_PX_PER_SEMITONE);
-        const note = Math.min(127, Math.max(0, drag.current.startNote + delta));
+        // Chart-recognized range is 12-108, but the hardware itself plays 12-84.
+        const note = Math.min(84, Math.max(12, drag.current.startNote + delta));
         if (note !== step.note) onGesturePreview(index, { note });
       }}
       onPointerUp={() => {

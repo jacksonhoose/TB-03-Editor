@@ -4,6 +4,8 @@ import { parsePatternPrm } from "../core/pattern/prm";
 import { clonePattern, cycleGate, updateStep } from "../core/pattern/edit";
 import { PreviewEngine } from "../core/sequencer/engine";
 import { midiStore, useMidi } from "../app/midiStore";
+import { libraryStore } from "../app/libraryStore";
+import { session, useSession } from "../app/session";
 import { Transport } from "./Transport";
 import { Grid } from "./Grid";
 import { Keyboard } from "./Keyboard";
@@ -33,6 +35,8 @@ const engine = new PreviewEngine({
 
 export function EditorApp() {
   const midi = useMidi();
+  const { editingId, editingName, loadRequest } = useSession();
+  const [savedMark, setSavedMark] = useState<{ pattern: Pattern; name: string } | null>(null);
   const [history, setHistory] = useState<History>({ past: [], present: live.pattern, future: [] });
   const [bpm, setBpm] = useState(130);
   const [playing, setPlaying] = useState(false);
@@ -49,6 +53,36 @@ export function EditorApp() {
     live.bpm = bpm;
     live.channel = channel;
   }, [pattern, bpm, channel]);
+
+  // Hand-off from the library: a loadRequest in the session store replaces the
+  // working pattern (through history, so it's undoable). This synchronizes with
+  // an external store, which is exactly what effects are for.
+  useEffect(() => {
+    if (!loadRequest) return;
+    // oxlint-disable-next-line react/set-state-in-effect
+    setHistory((h) => ({
+      past: [...h.past.slice(-(HISTORY_LIMIT - 1)), h.present],
+      present: clonePattern(loadRequest.pattern),
+      future: [],
+    }));
+    setSelected(0);
+    setSavedMark(null);
+    session.consumeLoadRequest();
+  }, [loadRequest]);
+
+  const save = useCallback(
+    async (asCopy: boolean) => {
+      const name = asCopy && editingId ? `${editingName} copy` : editingName;
+      const entry = await libraryStore.savePattern(live.pattern, {
+        id: asCopy ? undefined : (editingId ?? undefined),
+        name,
+      });
+      session.setEditingId(entry.id);
+      if (asCopy) session.setEditingName(entry.name);
+      setSavedMark({ pattern: live.pattern, name: entry.name });
+    },
+    [editingId, editingName],
+  );
 
   const apply = useCallback((next: Pattern) => {
     setHistory((h) => ({
@@ -125,6 +159,8 @@ export function EditorApp() {
 
   useEffect(() => () => engine.stop(), []);
 
+  const saved = savedMark !== null && savedMark.pattern === pattern && savedMark.name === editingName;
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && /input|select|textarea/i.test(e.target.tagName)) return;
@@ -145,7 +181,7 @@ export function EditorApp() {
     (key: number) => {
       setHistory((h) => {
         const step = h.present.steps[selected];
-        const note = Math.min(127, Math.floor(step.note / 12) * 12 + key);
+        const note = Math.min(84, Math.max(12, Math.floor(step.note / 12) * 12 + key));
         const next = updateStep(h.present, selected, { state: "note", note });
         return { past: [...h.past.slice(-(HISTORY_LIMIT - 1)), h.present], present: next, future: [] };
       });
@@ -156,6 +192,23 @@ export function EditorApp() {
 
   return (
     <div className="editor">
+      <div className="editor-id">
+        <input
+          className="pattern-name-input"
+          value={editingName}
+          onChange={(e) => session.setEditingName(e.target.value)}
+          aria-label="Pattern name"
+        />
+        <button className="small-action" onClick={() => save(false)}>
+          {editingId ? "Save" : "Save to library"}
+        </button>
+        {editingId && (
+          <button className="small-action" onClick={() => save(true)}>
+            Save as copy
+          </button>
+        )}
+        {saved && <span className="saved-note">saved</span>}
+      </div>
       <Transport
         playing={playing}
         bpm={bpm}
@@ -174,7 +227,7 @@ export function EditorApp() {
         onCycleGate={(i) => apply(cycleGate(pattern, i))}
         onToggle={(i, key) => apply(updateStep(pattern, i, { [key]: !pattern.steps[i][key] }))}
         onOctave={(i, delta) =>
-          apply(updateStep(pattern, i, { note: Math.min(127, Math.max(0, pattern.steps[i].note + delta)) }))
+          apply(updateStep(pattern, i, { note: Math.min(84, Math.max(12, pattern.steps[i].note + delta)) }))
         }
         onGestureStart={beginGesture}
         onGesturePreview={previewStep}

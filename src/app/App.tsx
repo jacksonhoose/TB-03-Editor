@@ -1,11 +1,24 @@
-import { useState } from "react";
+import { useEffect } from "react";
 import { midiStore, useMidi } from "./midiStore";
+import { libraryStore } from "./libraryStore";
+import { session, useSession, type View } from "./session";
 import { EditorApp } from "../editor/EditorApp";
+import { LibraryApp } from "../library/LibraryApp";
 import { MonitorApp } from "../spike/MonitorApp";
+
+const VIEWS: { id: View; label: string }[] = [
+  { id: "edit", label: "Edit" },
+  { id: "library", label: "Library" },
+  { id: "monitor", label: "Monitor" },
+];
 
 export function App() {
   const midi = useMidi();
-  const [view, setView] = useState<"edit" | "monitor">("edit");
+  const { view } = useSession();
+
+  useEffect(() => {
+    libraryStore.init();
+  }, []);
 
   return (
     <div className="app">
@@ -14,12 +27,11 @@ export function App() {
           TB-03 <span>pattern editor</span>
         </h1>
         <nav className="views" aria-label="View">
-          <button className={view === "edit" ? "current" : ""} onClick={() => setView("edit")}>
-            Edit
-          </button>
-          <button className={view === "monitor" ? "current" : ""} onClick={() => setView("monitor")}>
-            Monitor
-          </button>
+          {VIEWS.map((v) => (
+            <button key={v.id} className={view === v.id ? "current" : ""} onClick={() => session.setView(v.id)}>
+              {v.label}
+            </button>
+          ))}
         </nav>
         <div className="link-state">
           {midi.ready ? (
@@ -34,7 +46,7 @@ export function App() {
           )}
         </div>
       </header>
-      {view === "edit" ? <EditorApp /> : <MonitorApp />}
+      {view === "edit" ? <EditorApp /> : view === "library" ? <LibraryApp /> : <MonitorApp />}
     </div>
   );
 }
