@@ -59,7 +59,8 @@ input[type="text"],
   flex-wrap: wrap;
 }
 
-.ports label {
+.ports label,
+.actions label {
   display: flex;
   gap: 0.5rem;
   align-items: center;

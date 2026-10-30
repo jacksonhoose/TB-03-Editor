@@ -24,10 +24,21 @@ export function SpikeApp() {
   const [hexInput, setHexInput] = useState("");
   const [hideClock, setHideClock] = useState(true);
   const hideClockRef = useRef(true);
+  const [channel, setChannel] = useState<number | "auto">("auto");
+  const [detected, setDetected] = useState<number | null>(null);
+  const detectedRef = useRef<number | null>(null);
 
   const appendLog = useCallback((message: MidiMessage) => {
     const status = message.data[0];
     if (hideClockRef.current && (status === 0xf8 || status === 0xfe)) return;
+    // Any incoming channel-voice message reveals the channel the device is set to.
+    if (message.direction === "in" && status >= 0x80 && status <= 0xef) {
+      const ch = (status & 0x0f) + 1;
+      if (detectedRef.current !== ch) {
+        detectedRef.current = ch;
+        setDetected(ch);
+      }
+    }
     const identity = isSysEx(message.data) ? parseIdentityReply(message.data) : null;
     const note = identity
       ? `Identity: mfr ${toHex(identity.manufacturerId)}, family ${identity.family}, member ${identity.member}, version ${identity.version}`
@@ -80,9 +91,14 @@ export function SpikeApp() {
     }
   };
 
+  // TB-03 factory default is channel 2, but it's configurable and memorized —
+  // trust a detected channel over the default. Velocity >= 100 triggers accent.
+  const resolvedChannel = channel === "auto" ? (detected ?? 2) : channel;
+
   const sendTestNote = () => {
-    send(Uint8Array.from([0x90, 48, 100]));
-    setTimeout(() => send(Uint8Array.from([0x80, 48, 0])), 200);
+    const ch = resolvedChannel - 1;
+    send(Uint8Array.from([0x90 | ch, 48, 80]));
+    setTimeout(() => send(Uint8Array.from([0x80 | ch, 48, 0])), 200);
   };
 
   return (
@@ -132,7 +148,21 @@ export function SpikeApp() {
 
           <section className="actions">
             <button onClick={() => send(identityRequest())}>Identity request</button>
-            <button onClick={sendTestNote}>Test note (C3)</button>
+            <button onClick={sendTestNote}>Test note (C3, ch {resolvedChannel})</button>
+            <label>
+              Channel
+              <select
+                value={String(channel)}
+                onChange={(e) => setChannel(e.target.value === "auto" ? "auto" : Number(e.target.value))}
+              >
+                <option value="auto">auto{detected ? ` (detected ${detected})` : " (none seen yet)"}</option>
+                {Array.from({ length: 16 }, (_, i) => (
+                  <option key={i + 1} value={i + 1}>
+                    {i + 1}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label className="checkbox">
               <input
                 type="checkbox"
