@@ -54,13 +54,20 @@ describe("songToTrackText", () => {
     createdAt: 0,
   };
 
-  it("writes BARS = bar count, the song's bars first, zeros after, 256 bar lines", () => {
-    const text = songToTrackText(song);
-    expect(text).toMatch(/^BARS\t= 2\nDS_BAR\t= 0\nBAR 1\t= PATTERN=20 TRANSPOSE=0\nBAR 2\t= PATTERN=10 TRANSPOSE=7\n/);
+  it("writes BARS as the 0-based last-bar index, the song's bars first, zeros after, 256 bar lines", () => {
+    const text = songToTrackText(song); // 2 bars → BARS=1
+    expect(text).toMatch(/^BARS\t= 1\nDS_BAR\t= 0\nBAR 1\t= PATTERN=20 TRANSPOSE=0\nBAR 2\t= PATTERN=10 TRANSPOSE=7\n/);
     const parsed = parseTrackPrm(text);
-    expect(parsed.barsUsed).toBe(2);
+    expect(parsed.barsUsed).toBe(1);
     expect(parsed.bars[2]).toEqual({ pattern: 0, transpose: 0 });
     expect(parsed.bars).toHaveLength(256);
+  });
+
+  it("encodes bar count as count-1 (device writes a 1-bar track as BARS=0)", () => {
+    const oneBar = { ...song, bars: [{ pattern: 0, transpose: 0 }] };
+    expect(songToTrackText(oneBar)).toMatch(/^BARS\t= 0\n/);
+    const fourBars = { ...song, bars: Array.from({ length: 4 }, () => ({ pattern: 0, transpose: 0 })) };
+    expect(songToTrackText(fourBars)).toMatch(/^BARS\t= 3\n/);
   });
 });
 

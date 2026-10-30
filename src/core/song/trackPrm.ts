@@ -47,10 +47,15 @@ export function serializeTrackPrm(track: Track): string {
   return lines.join("\n") + "\n";
 }
 
-/** Build a track file from a Song: its bars first, zeros to 256, BARS = bar count. */
+/**
+ * Build a track file from a Song: its bars first, zeros to 256. BARS is the
+ * 0-based index of the last bar (verified on hardware: the device encodes a
+ * 1-bar track as BARS=0), so an N-bar song writes BARS = N-1.
+ */
 export function songToTrackText(song: Song): string {
   const bars: BarEntry[] = Array.from({ length: MAX_BARS }, (_, i) => song.bars[i] ?? { pattern: 0, transpose: 0 });
-  return serializeTrackPrm({ barsUsed: Math.min(song.bars.length, MAX_BARS), dsBar: song.dsBar || 0, bars });
+  const used = Math.min(song.bars.length, MAX_BARS);
+  return serializeTrackPrm({ barsUsed: Math.max(0, used - 1), dsBar: song.dsBar || 0, bars });
 }
 
 function parseKey(line: string | undefined, key: string): number {

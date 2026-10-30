@@ -147,7 +147,7 @@ BAR 25	= PATTERN=7 TRANSPOSE=1
 BAR 256	= PATTERN=0 TRANSPOSE=0
 ```
 
-- `BARS` = playback length; the file always serializes 256 `BAR` lines, and **retains stale content beyond `BARS`** (verified 2026-10-30: a track showed `BARS=0` with non-zero patterns still in bars 9–25). A writer must set `BARS` to the real arrangement length; playback ignores bars past it.
+- `BARS` = **0-based index of the last bar** (like `END_STEP` for patterns), i.e. bar count − 1 — **verified 2026-10-30**: recording a 1-bar track made the device write `BARS=0`, and a 4-bar song written as `BARS=4` played 5 bars. A writer must set `BARS = barCount - 1`. The file always serializes 256 `BAR` lines and **retains stale content beyond the used range**; playback ignores bars past `BARS`.
 - `DS_BAR` = the D.S. (dal segno) loop-start bar set via FUNCTION+[Segno] (manual).
 - `PATTERN` = pattern index within the track's pattern group. **Verified on hardware 2026-10-30:** it is a **free 0-based index into the group's 24 patterns**, using the same section layout as pattern slots — **A=0–7, B=8–15, C=16–23** (writing Track 1 bar 1 = Section B / Pattern 3 produced `PATTERN=10`). There is **no section lock**: an "odd" track referenced a section-B pattern fine, so the odd-tracks-use-0–7 / even-tracks-use-8–15 split seen in the factory dumps is coincidental content, not a constraint. The group a track plays is still tied to its [TRACK] knob position ("tracks 1 and 2 → group I", manual); the file encodes only the within-group index, not the group.
 - `TRANSPOSE` = per-bar transpose (semitined value; factory shows 0 and 1; full range unverified — the panel allows transpose via PITCH MODE + keyboard).
