@@ -487,10 +487,114 @@ button {
 
 /* ---------- song view ---------- */
 
-.song {
+.song-layout {
+  display: grid;
+  grid-template-columns: 15rem 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 52rem) {
+  .song-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.song-sidebar {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 0.75rem 0.85rem;
+  position: sticky;
+  top: 0.5rem;
+}
+
+.sidebar-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.6rem;
+}
+
+.sidebar-head h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  letter-spacing: 0.12em;
+  font-weight: 600;
+}
+
+.sidebar-empty {
+  font-size: 0.78rem;
+  color: var(--silver-dim);
+  margin: 0;
+}
+
+.song-sidebar-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.song-sidebar-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.2rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+
+.song-sidebar-row:hover {
+  background: var(--plate);
+}
+
+.song-sidebar-row.current {
+  border-color: var(--led);
+  background: var(--plate);
+}
+
+.song-sidebar-name {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  text-align: left;
+  padding: 0.4rem 0.5rem;
+  color: var(--silver);
+  min-width: 0;
+}
+
+.song-sidebar-title {
+  font-size: 0.9rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.song-sidebar-meta {
+  font-size: 0.7rem;
+  color: var(--silver-dim);
+}
+
+.icon-delete {
+  flex: none;
+  width: 1.6rem;
+  color: var(--silver-dim);
+  font-size: 1rem;
+  border-radius: 4px;
+}
+
+.icon-delete:hover {
+  color: var(--danger);
+}
+
+.song-main {
   display: flex;
   flex-direction: column;
   gap: 1.1rem;
+  min-width: 0;
 }
 
 .song-empty {

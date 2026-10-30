@@ -144,7 +144,44 @@ export function SongApp() {
     : 0;
 
   return (
-    <div className="song">
+    <div className="song-layout">
+      <aside className="song-sidebar">
+        <div className="sidebar-head">
+          <h2>Songs</h2>
+          <button className="small-action" onClick={() => setSong(freshSong(sets[0].id))}>
+            New
+          </button>
+        </div>
+        {songs.songs.length === 0 ? (
+          <p className="sidebar-empty">No saved songs yet. Build one and press Save.</p>
+        ) : (
+          <ul className="song-sidebar-list">
+            {songs.songs.map((s) => (
+              <li key={s.id} className={`song-sidebar-row ${s.id === song.id ? "current" : ""}`}>
+                <button className="song-sidebar-name" onClick={() => load(s.id)}>
+                  <span className="song-sidebar-title">{s.name}</span>
+                  <span className="song-sidebar-meta">
+                    Track {s.track} · {s.bars.length} {s.bars.length === 1 ? "bar" : "bars"}
+                  </span>
+                </button>
+                <button
+                  className="icon-delete"
+                  title="Delete song"
+                  aria-label={`Delete ${s.name}`}
+                  onClick={() => {
+                    songStore.deleteSong(s.id);
+                    if (s.id === song.id) setSong(freshSong(sets[0].id));
+                  }}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </aside>
+
+      <div className="song-main">
       <section className="song-head">
         <input
           className="pattern-name-input"
@@ -155,30 +192,6 @@ export function SongApp() {
         <button className="small-action" onClick={save}>
           {song.id ? "Save" : "Save song"}
         </button>
-        <button className="small-action" onClick={() => setSong(freshSong(sets[0].id))}>
-          New
-        </button>
-        {songs.songs.length > 0 && (
-          <select value="" onChange={(e) => e.target.value && load(e.target.value)} aria-label="Load song">
-            <option value="">Load song…</option>
-            {songs.songs.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        )}
-        {song.id && (
-          <button
-            className="small-action danger"
-            onClick={() => {
-              songStore.deleteSong(song.id!);
-              setSong(freshSong(sets[0].id));
-            }}
-          >
-            Delete
-          </button>
-        )}
       </section>
 
       <section className="song-source">
@@ -310,6 +323,7 @@ export function SongApp() {
       </section>
 
       {songs.error && <p className="error">{songs.error}</p>}
+      </div>
     </div>
   );
 }
