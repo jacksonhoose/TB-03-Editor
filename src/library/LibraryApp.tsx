@@ -34,7 +34,7 @@ export function LibraryApp() {
             <span className="hint">
               {selectedPattern
                 ? `“${selectedPattern.name}” selected — click a set slot to place it`
-                : "Click a name to open in the editor; click a row to select for set building"}
+                : "Load opens a pattern in the editor; click a row to select it for set building"}
             </span>
           </header>
           {library.patterns.length === 0 && (
@@ -128,17 +128,12 @@ function PatternRow({
 
   const firstNote = entry.pattern.steps.find((s) => s.state === "note");
   return (
-    <li className={`pattern-row ${selected ? "selected" : ""}`} onClick={onSelect}>
-      <button
-        className="pattern-name"
-        onClick={(e) => {
-          e.stopPropagation();
-          session.openInEditor(entry.pattern, { libraryId: entry.id, name: entry.name });
-        }}
-        title="Open in editor"
-      >
-        {entry.name}
-      </button>
+    <li
+      className={`pattern-row ${selected ? "selected" : ""}`}
+      onClick={onSelect}
+      title="Click to select for set building"
+    >
+      <span className="pattern-name">{entry.name}</span>
       <span className="pattern-meta">
         {entry.pattern.endStep + 1} steps
         {firstNote ? ` · ${noteName(firstNote.note)}` : ""}
@@ -155,6 +150,15 @@ function PatternRow({
           })
         }
       />
+      <button
+        className="small-action"
+        onClick={(e) => {
+          e.stopPropagation();
+          session.openInEditor(entry.pattern, { libraryId: entry.id, name: entry.name });
+        }}
+      >
+        Load
+      </button>
       <button
         className="small-action danger"
         onClick={(e) => {

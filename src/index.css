@@ -655,10 +655,11 @@ button {
   color: var(--silver);
   font-size: 0.95rem;
   text-align: left;
-}
-
-.pattern-name:hover {
-  color: var(--led-hi);
+  flex: 0 1 auto;
+  min-width: 6rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pattern-meta {
@@ -864,6 +865,52 @@ button {
 
 .write-ritual > .small-action {
   align-self: flex-start;
+}
+
+/* ---------- device check ---------- */
+
+.device-check {
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  background: var(--panel);
+}
+
+.device-check h3 {
+  margin: 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--silver-dim);
+}
+
+.check-group {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.check-label {
+  font-size: 0.82rem;
+  color: var(--silver);
+  margin-right: 0.3rem;
+}
+
+.device-check button {
+  background: var(--plate);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  padding: 0.35rem 0.8rem;
+  color: var(--silver);
+  font-size: 0.82rem;
+}
+
+.device-check button:hover {
+  border-color: var(--led);
 }
 
 /* ---------- monitor ---------- */

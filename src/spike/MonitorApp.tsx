@@ -2,6 +2,7 @@ import { useState } from "react";
 import { midiStore, useMidi, useMidiLog } from "../app/midiStore";
 import { toHex, parseHex } from "../core/midi/hex";
 import { identityRequest } from "../core/midi/messages";
+import { DeviceCheck } from "./DeviceCheck";
 
 /** Raw MIDI console: port routing, hand-crafted sends, full traffic log. */
 export function MonitorApp() {
@@ -63,6 +64,8 @@ export function MonitorApp() {
         <button onClick={sendTestNote}>Test note (C3, ch {channel})</button>
         <button onClick={() => midiStore.clearLog()}>Clear log</button>
       </section>
+
+      <DeviceCheck channel={channel} />
 
       <section className="manual">
         <input
