@@ -66,10 +66,10 @@ export class MidiEngine {
     this.output = id ? (this.access?.outputs.get(id) ?? null) : null;
   }
 
-  send(data: Uint8Array): void {
+  send(data: Uint8Array, atMs?: number): void {
     if (!this.output) throw new Error("No MIDI output selected");
-    this.output.send(data);
-    this.emit({ direction: "out", timestamp: performance.now(), data });
+    this.output.send(data, atMs);
+    this.emit({ direction: "out", timestamp: atMs ?? performance.now(), data });
   }
 
   onMessage(listener: Listener): () => void {
