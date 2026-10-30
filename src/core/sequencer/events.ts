@@ -40,7 +40,8 @@ interface Segment {
  *   step (its tie end), not its onset (§2.2, factory data puts slide on ties).
  * - Accent rides as velocity (>=100).
  * - Triplet mode: each step is an 8th-note triplet = 1/3 beat (§2.2), i.e. 4/3
- *   of a 16th. (Flagged for hardware confirmation in the research doc §8.)
+ *   of a 16th. (Confirmed on hardware 2026-10-30: triplet mode slows the step
+ *   rate, so steps are longer than a 16th, not shorter.)
  */
 export function patternToEvents(pattern: Pattern, bpm: number): LoopEvents {
   const stepMs = (60000 / bpm / 4) * (pattern.triplet ? 4 / 3 : 1);

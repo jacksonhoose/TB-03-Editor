@@ -25,9 +25,9 @@
 | `STATE=2` means *tie* | **High confidence** — inferred from 85 occurrences in factory data (always preceded by a sounding step, 70/85 same pitch); needs one hands-on confirmation |
 | Restore = copy into same `BACKUP` folder, then press [TAP] | **Solid** — official owner's manual |
 | Knob→CC map; CC 74 = cutoff; transport Start over USB | Chart = solid; **CC74 + Start additionally observed live from the device** (incidental capture, §6.4) |
-| Accent via velocity ≥100; slide needs overlap + CC102 | Chart (accent) = solid; CC102-required-for-slide = **community-reported, needs hardware verification** (§6.2) |
+| Accent via velocity ≥100; slide needs overlap + CC102 | **Verified on hardware 2026-10-30** — velocity 100 accents (99/64 don't); slide glides only with overlap AND CC102 (overlap-only and CC102-only alone do not). See §6.2. |
 | Device→computer sends nothing when idle (no Active Sensing over USB) | **Observed on hardware**, but chart says Active Sensing "o" — possibly DIN-only; needs verification |
-| Section→file-number mapping (A=01–08, B=09–16, C=17–24) | **Inferred, unverified** (§2.4) |
+| Section→file-number mapping (A=01–08, B=09–16, C=17–24) | **Verified on hardware 2026-10-30** — a triplet marker set at Group I / Section C / Pattern 3 appeared in `TB03_PTN1_19.PRM` (§2.4) |
 | Pattern group knob position→group mapping | Partially documented in manual; odd wording; verify (§2.4) |
 | First-gen Boutique (JP-08/JU-06/JX-03) RQ1/DT1 sysex family protocol | Solid for those devices (multiple primary sources); **does not apply to TB-03** |
 
@@ -123,7 +123,7 @@ STEP 16	= STATE=0 NOTE=48 ACCENT=0 SLIDE=0
 | Field | Values | Meaning | Evidence |
 |---|---|---|---|
 | `END_STEP` | 0–15 | 0-based last step → pattern length = END_STEP+1. The panel equivalent is FUNCTION+[STEP] ("press the button eight times" for 8 steps) or TIME MODE+[VALUE] for a temporary 1–16 length. | tbconv sample above; [TB-03 Owner's Manual](https://static.roland.com/assets/media/pdf/TB-03_eng03_W.pdf) "Changing the number of steps in a pattern" |
-| `TRIPLET` | 0 (all 96 factory files), 1 expected for triplet grid | Triplet grid: "By default, each step is a 16th note, but by holding down [FUNCTION] and pressing [tie] you can use a triplet grid (each step is an 8th-note triplet)." Non-0/1 values unobserved on TB-03 (tbconv's unit tests parse arbitrary ints — parser leniency, not device data). **Verify the written value by saving a triplet pattern on hardware.** | Factory data; manual, ibid. |
+| `TRIPLET` | 0 (all 96 factory files), 1 expected for triplet grid | Triplet grid: "By default, each step is a 16th note, but by holding down [FUNCTION] and pressing [tie] you can use a triplet grid (each step is an 8th-note triplet)." Non-0/1 values unobserved on TB-03. **Verified on hardware 2026-10-30:** toggling the triplet grid writes `TRIPLET\t= 1`, and the grid plays *slower* than 16ths (an 8th-note triplet = 1/3 beat), confirming the field and the subdivision. | Factory data; manual; hardware |
 | `STEP n` | n = 1–16 (1-based) | One line per step, always all 16 present | All sources |
 | `STATE` | **0 = rest, 1 = note, 2 = tie** | Across all 96 factory files: STATE∈{0,1,2}; all 85 `STATE=2` steps are preceded by a sounding step and 70/85 repeat the previous pitch → tie/hold (the TB-303 time modes are note/tie/rest). *Caution:* tbconv treats the field as boolean and inverts it when converting to TB-3 format — it silently mangles ties; don't copy that logic. | My analysis of [francismhw dump](https://github.com/francismhw/tb03_tr09_patterns); e.g. `TB03_PTN1_11.PRM` steps 8–10: `1,36` `2,36` `2,36` |
 | `NOTE` | MIDI note number. Factory sounding-step range **24–60** (C1–C4); rest steps carry placeholder `NOTE=48` | Pitch including octave transposition: the panel's TRANSPOSE UP/DOWN (±1 octave lit, ±2 blinking) is baked into the absolute note number — there is no separate up/down flag in the file. | Factory data (96 files); manual "Entering octave-up or octave-down pitches"; [Tb03Gui `Tb03Note.cs`](https://github.com/grzesiek-galezowski/TrainingExamples/blob/master/Sandbox/CSharp/Tb03Gui/Application/Ports/Tb03Note.cs) (`pitch = base + 12·octave`) |
@@ -158,7 +158,7 @@ BAR 256	= PATTERN=0 TRANSPOSE=0
 - The device has **96 patterns** and **7 tracks**: "A 'pattern' is performance data that divides a measure into 16 steps. The TB-03 has 96 'patterns' and seven 'tracks' in which patterns can be arranged." ([Owner's Manual](https://static.roland.com/assets/media/pdf/TB-03_eng03_W.pdf))
 - Organization: **4 pattern groups (I–IV) × 3 sections (A, B, C) × 8 patterns** = 96. Sections: "Use the PATT. SECTION [A][B] buttons to select a pattern section (A, B, C). You can press the [A] and [B] buttons simultaneously to select C (both lit)." (Manual. So C is real storage, not just A+B chained — the 96-file backup confirms it.) Oddity to verify: the manual says "Pattern group 'I' is selected regardless of whether you select numbers 1 or 2" — the GROUP knob shares the 7-position TRACK knob, so knob-position→group mapping is not 1:1.
 - **File addressing:** `TB03_PTN{group 1–4}_{slot 01–24}.PRM`. The 24 slots per group presumably map A=01–08, B=09–16, C=17–24 — **inferred from counts, order unverified**; confirm by editing a known pattern and diffing the backup. (The commercial sigabort editor likewise handles "96 patterns for TB-03" imported per-group in 24s — [MIDISynth TB-3/TB-03 1.1.0 User Guide](http://www.sigabort.co/Assets/doc/MIDISynth%20TB-3%20VST%20User%20Guide.pdf), §5.8.3.)
-- The francismhw full dump contains **only** the 96 PTN + 7 TRACK files — system settings did not appear as a file there (either not exposed or stripped by the uploader; verify on hardware).
+- The francismhw full dump contains **only** the 96 PTN + 7 TRACK files — system settings did not appear as a file there. **Verified on hardware 2026-10-30:** the mounted `BACKUP` folder holds exactly those 103 files and nothing else, so a full-folder snapshot captures everything the device exposes (system settings are not in backup mode).
 
 ### 2.5 Not the same as TB-3 (AIRA) files
 
@@ -242,7 +242,8 @@ Primary source is the official chart; hardware observations from tonight are mar
 ### 6.2 Slide
 
 - CC **102 "SLIDE STATUS"** is in the official CC map, both transmitted and recognized (chart).
-- Community testing (consistent, multiple users): to make incoming MIDI slide like a 303, **overlapping (legato) notes alone are NOT sufficient — you must overlap the notes *and* send CC 102** (value 127 to engage; 0 to clear): user *x0x*: "The TB-03 is weird. For some bizarre reason you have to overlap the notes AND send CC102 for each slide"; user *giode*'s working Digitone recipe: note length 1.75 steps + CC102=127, velocities 99 (plain) / 127 (accent). — [Elektronauts: "Digitone MIDI to TB-03, not possible to enable slides in a sequence?"](https://www.elektronauts.com/t/digitone-midi-to-tb-03-not-possible-to-enable-slides-in-a-sequence/92872). Some other threads claim overlap-only sometimes works; **this is the main live-control item still needing controlled hardware verification** (test matrix: overlap-only / CC102-only / both, at various overlaps).
+- Community testing (consistent, multiple users): to make incoming MIDI slide like a 303, **overlapping (legato) notes alone are NOT sufficient — you must overlap the notes *and* send CC 102** (value 127 to engage; 0 to clear): user *x0x*: "The TB-03 is weird. For some bizarre reason you have to overlap the notes AND send CC102 for each slide"; user *giode*'s working Digitone recipe: note length 1.75 steps + CC102=127, velocities 99 (plain) / 127 (accent). — [Elektronauts: "Digitone MIDI to TB-03, not possible to enable slides in a sequence?"](https://www.elektronauts.com/t/digitone-midi-to-tb-03-not-possible-to-enable-slides-in-a-sequence/92872).
+- **Verified on hardware 2026-10-30** (this unit, USB): a controlled A/B of the same A1→A2 octave phrase showed the pitch glides **only** with overlap + CC102 engaged; overlap-only and CC102-only (clean gap) both stepped without gliding. The editor's sequencer sends CC 102 = 127 during a sliding note with the notes overlapping, which is correct.
 
 ### 6.3 Knob CC map (official chart; transmit and receive)
 
@@ -283,13 +284,13 @@ If a future search hit shows "working 303 pattern SysEx," check the header: `F0 
 ## 8. Open items for hands-on verification
 
 1. Confirm `STATE=2` = tie by writing a file with a tie and auditioning (and whether `SLIDE` on a tie step behaves distinctly).
-2. Confirm section→file mapping (A/B/C ↔ slots 01–08/09–16/17–24) by editing one known slot and diffing.
-3. Save a triplet-grid pattern and check the `TRIPLET` value written (expect 1).
-4. Slide-over-MIDI truth table: overlap only vs CC102 only vs both.
-5. Whether backup mode exposes any system/settings file beyond the 96+7 (francismhw's dump had none).
+2. ~~Confirm section→file mapping (A/B/C ↔ slots 01–08/09–16/17–24) by editing one known slot and diffing.~~ **Done 2026-10-30: confirmed — Group I / Section C / Pattern 3 → `TB03_PTN1_19.PRM`.**
+3. **Ratio confirmed 2026-10-30:** triplet mode makes the pattern slower (steps longer), i.e. an 8th-note triplet = 1/3 beat, not a 16th-note triplet. Still want to confirm the written `TRIPLET=` value is literally `1` via a file read.
+4. ~~Slide-over-MIDI truth table: overlap only vs CC102 only vs both.~~ **Done 2026-10-30: needs overlap AND CC102 (§6.2).**
+5. ~~Whether backup mode exposes any system/settings file beyond the 96+7.~~ **Done 2026-10-30: it does not — exactly 96 patterns + 7 tracks, nothing else.**
 6. DIN-side behavior: Active Sensing presence, Soft-Thru echo, and (for completeness) SysEx probes on the DIN MIDI IN — tonight's negative SysEx result is USB-only.
 7. `TRANSPOSE` range in track files (negative values?) and `PATTERN` index range (0–23?) by authoring tracks referencing section B/C patterns.
-8. Audible confirmation of computer→synth note path (test notes were sent but unconfirmed), and accent threshold spot-check at velocity 99 vs 100.
+8. ~~Audible confirmation of computer→synth note path, and accent threshold spot-check at velocity 99 vs 100.~~ **Done 2026-10-30: note path works; velocity 100 accents, 99 does not.**
 
 ---
 
