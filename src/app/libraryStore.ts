@@ -140,11 +140,20 @@ export const libraryStore = {
 
   async connectDevice(): Promise<void> {
     setState({ error: null, notice: null });
+    if (typeof window.showDirectoryPicker !== "function") {
+      setState({
+        error:
+          "This browser doesn't expose the File System Access API, which is needed to reach the TB-03 drive. Use Google Chrome or Edge (Brave and others ship without it).",
+      });
+      return;
+    }
     let picked: FileSystemDirectoryHandle;
     try {
       picked = await window.showDirectoryPicker({ id: "tb03-backup", mode: "readwrite" });
-    } catch {
-      return; // user cancelled the picker
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return; // user cancelled
+      setState({ error: `Folder picker failed: ${message(e)}` });
+      return;
     }
     setState({ busy: "Reading device…" });
     try {
