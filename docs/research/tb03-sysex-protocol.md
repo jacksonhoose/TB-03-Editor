@@ -147,9 +147,9 @@ BAR 25	= PATTERN=7 TRANSPOSE=1
 BAR 256	= PATTERN=0 TRANSPOSE=0
 ```
 
-- `BARS` = used length; the file always serializes 256 `BAR` lines (max track length).
+- `BARS` = playback length; the file always serializes 256 `BAR` lines, and **retains stale content beyond `BARS`** (verified 2026-10-30: a track showed `BARS=0` with non-zero patterns still in bars 9–25). A writer must set `BARS` to the real arrangement length; playback ignores bars past it.
 - `DS_BAR` = the D.S. (dal segno) loop-start bar set via FUNCTION+[Segno] (manual).
-- `PATTERN` = pattern index within the track's pattern group (0-based; factory values 0–7 observed; a track can only reference patterns from the group tied to its [TRACK] knob position — "for tracks 1 and 2, the pattern group is 'I'", manual).
+- `PATTERN` = pattern index within the track's pattern group. **Verified on hardware 2026-10-30:** it is a **free 0-based index into the group's 24 patterns**, using the same section layout as pattern slots — **A=0–7, B=8–15, C=16–23** (writing Track 1 bar 1 = Section B / Pattern 3 produced `PATTERN=10`). There is **no section lock**: an "odd" track referenced a section-B pattern fine, so the odd-tracks-use-0–7 / even-tracks-use-8–15 split seen in the factory dumps is coincidental content, not a constraint. The group a track plays is still tied to its [TRACK] knob position ("tracks 1 and 2 → group I", manual); the file encodes only the within-group index, not the group.
 - `TRANSPOSE` = per-bar transpose (semitined value; factory shows 0 and 1; full range unverified — the panel allows transpose via PITCH MODE + keyboard).
 - Parsed identically by [Tb03Gui `PrmConvert.ParseIntoTrack`](https://github.com/grzesiek-galezowski/TrainingExamples/blob/master/Sandbox/CSharp/Tb03Gui/Tb03Gui/Prm/PrmConvert.cs).
 
@@ -289,7 +289,7 @@ If a future search hit shows "working 303 pattern SysEx," check the header: `F0 
 4. ~~Slide-over-MIDI truth table: overlap only vs CC102 only vs both.~~ **Done 2026-10-30: needs overlap AND CC102 (§6.2).**
 5. ~~Whether backup mode exposes any system/settings file beyond the 96+7.~~ **Done 2026-10-30: it does not — exactly 96 patterns + 7 tracks, nothing else.**
 6. DIN-side behavior: Active Sensing presence, Soft-Thru echo, and (for completeness) SysEx probes on the DIN MIDI IN — tonight's negative SysEx result is USB-only.
-7. `TRANSPOSE` range in track files (negative values?) and `PATTERN` index range (0–23?) by authoring tracks referencing section B/C patterns.
+7. `PATTERN` index range **confirmed 0–23 (A/B/C = 0–7/8–15/16–23), 2026-10-30** (§2.3). Still open: `TRANSPOSE` negative range (only 0 and positive values seen) and exact `DS_BAR` semantics.
 8. ~~Audible confirmation of computer→synth note path, and accent threshold spot-check at velocity 99 vs 100.~~ **Done 2026-10-30: note path works; velocity 100 accents, 99 does not.**
 
 ---
