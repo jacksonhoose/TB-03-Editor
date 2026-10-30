@@ -4,6 +4,7 @@ import { session } from "../app/session";
 import type { LibraryPattern, PatternSet } from "../core/library/types";
 import { SLOTS_PER_GROUP, slotLabel } from "../core/library/types";
 import { noteName } from "../core/pattern/notes";
+import { WriteRitual } from "./WriteRitual";
 
 export function LibraryApp() {
   const library = useLibrary();
@@ -24,6 +25,7 @@ export function LibraryApp() {
       {library.busy && <p className="busy">{library.busy}</p>}
       {library.notice && <p className="notice">{library.notice}</p>}
       {library.error && <p className="error">{library.error}</p>}
+      {library.writeRitual && <WriteRitual ritual={library.writeRitual} />}
 
       <div className="library-columns">
         <section className="patterns-pane">

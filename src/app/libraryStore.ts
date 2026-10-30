@@ -11,6 +11,11 @@ import {
   writeSlots,
 } from "../core/device/backupDrive";
 
+export interface WriteRitual {
+  written: number;
+  setName: string;
+}
+
 export interface LibraryState {
   loaded: boolean;
   patterns: LibraryPattern[];
@@ -19,6 +24,8 @@ export interface LibraryState {
   busy: string | null;
   notice: string | null;
   error: string | null;
+  /** Set after a successful device write: the hardware commit steps to follow. */
+  writeRitual: WriteRitual | null;
 }
 
 let state: LibraryState = {
@@ -29,6 +36,7 @@ let state: LibraryState = {
   busy: null,
   notice: null,
   error: null,
+  writeRitual: null,
 };
 
 let backupDir: FileSystemDirectoryHandle | null = null;
@@ -189,20 +197,19 @@ export const libraryStore = {
   async writeSetToDevice(setId: string): Promise<void> {
     const set = state.sets.find((s) => s.id === setId);
     if (!set || !backupDir) return;
-    setState({ busy: "Writing to device…", error: null, notice: null });
+    setState({ busy: "Writing to device…", error: null, notice: null, writeRitual: null });
     try {
       // Safety decision: snapshot current device contents before any write.
       await snapshotDevice(`Device snapshot — ${stamp()} (before “${set.name}”)`);
       const written = await writeSlots(backupDir, set.slots);
-      setState({
-        busy: null,
-        notice:
-          `Wrote ${written} pattern${written === 1 ? "" : "s"}. Now finish on the hardware: ` +
-          `eject the TB-03 drive in Finder, press [TAP] on the device, wait for the LEDs to stop blinking, then power-cycle.`,
-      });
+      setState({ busy: null, writeRitual: { written, setName: set.name } });
     } catch (e) {
       setState({ busy: null, error: message(e) });
     }
+  },
+
+  dismissWriteRitual(): void {
+    if (state.writeRitual) setState({ writeRitual: null });
   },
 };
 

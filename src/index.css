@@ -775,6 +775,97 @@ button {
   border-color: var(--led);
 }
 
+/* ---------- write ritual checklist ---------- */
+
+.write-ritual {
+  background: linear-gradient(180deg, #241a12, #1d160f);
+  border: 1px solid var(--led);
+  border-left-width: 4px;
+  border-radius: 6px;
+  padding: 1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+
+.write-ritual header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.write-ritual header strong {
+  color: var(--led-hi);
+  font-size: 1rem;
+  letter-spacing: 0.03em;
+}
+
+.write-ritual header span {
+  color: var(--silver-dim);
+  font-size: 0.85rem;
+}
+
+.order-warning {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--silver);
+  background: rgba(255, 74, 0, 0.1);
+  border-radius: 4px;
+  padding: 0.5rem 0.7rem;
+}
+
+.order-warning b {
+  color: var(--led-hi);
+}
+
+.ritual-steps {
+  margin: 0;
+  padding-left: 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.ritual-steps li {
+  color: var(--silver);
+}
+
+.ritual-steps li.checked .step-text {
+  color: var(--silver-dim);
+  text-decoration: line-through;
+  text-decoration-color: var(--silver-dim);
+}
+
+.ritual-steps label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.ritual-steps input {
+  margin-top: 0.2rem;
+  accent-color: var(--led);
+}
+
+.step-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  font-size: 0.92rem;
+}
+
+.step-detail {
+  font-size: 0.75rem;
+  color: var(--silver-dim);
+  text-decoration: none;
+}
+
+.write-ritual > .small-action {
+  align-self: flex-start;
+}
+
 /* ---------- monitor ---------- */
 
 .monitor {
