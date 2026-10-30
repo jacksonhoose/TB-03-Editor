@@ -15,14 +15,40 @@ export interface DeviceContents {
   tracks: string[];
 }
 
-export async function resolveBackupDir(picked: FileSystemDirectoryHandle): Promise<FileSystemDirectoryHandle> {
-  try {
-    return await picked.getDirectoryHandle("BACKUP");
-  } catch {
-    // Maybe the user picked the BACKUP folder directly.
+/** Thrown mid-write so the caller can tell the user exactly what landed. */
+export class PartialWriteError extends Error {
+  readonly writtenLabels: string[];
+  readonly failedLabel: string;
+  constructor(writtenLabels: string[], failedLabel: string, cause: unknown) {
+    super(
+      `Write failed at slot ${failedLabel} after writing ${writtenLabels.length} slot(s): ` +
+        (cause instanceof Error ? cause.message : String(cause)),
+    );
+    this.name = "PartialWriteError";
+    this.writtenLabels = writtenLabels;
+    this.failedLabel = failedLabel;
   }
-  await picked.getFileHandle(slotFilename(0)); // throws if this isn't a backup dir
-  return picked;
+}
+
+/** A few slot files spread across the groups — a cheap TB-03 fingerprint. */
+const FINGERPRINT_SLOTS = [0, 23, 24, 71, 95];
+
+export async function resolveBackupDir(picked: FileSystemDirectoryHandle): Promise<FileSystemDirectoryHandle> {
+  let backup = picked;
+  try {
+    backup = await picked.getDirectoryHandle("BACKUP");
+  } catch {
+    // Maybe the user picked the BACKUP folder directly — fall through.
+  }
+  // Prove it's really a TB-03 backup folder before we ever write into it.
+  for (const slot of FINGERPRINT_SLOTS) {
+    try {
+      await backup.getFileHandle(slotFilename(slot));
+    } catch {
+      throw new Error(`missing ${slotFilename(slot)} — not a TB-03 BACKUP folder`);
+    }
+  }
+  return backup;
 }
 
 export async function readDevice(backup: FileSystemDirectoryHandle): Promise<DeviceContents> {
@@ -42,28 +68,59 @@ export async function readDevice(backup: FileSystemDirectoryHandle): Promise<Dev
   return { slots, tracks };
 }
 
-/** Writes the non-null slots; untouched slots keep whatever the device has. */
+/**
+ * Writes the non-null slots (and, if given, the 7 track files). Untouched
+ * slots keep whatever the device holds.
+ *
+ * Two-phase for safety: serialize every target FIRST (so a malformed pattern
+ * aborts before a single byte is written — no data-driven partial writes),
+ * then write. If an I/O error still occurs mid-write, throws PartialWriteError
+ * naming exactly which slots landed so the caller can guide recovery.
+ */
 export async function writeSlots(
   backup: FileSystemDirectoryHandle,
   slots: (Pattern | null)[],
+  tracks?: string[] | null,
 ): Promise<number> {
-  let written = 0;
+  await assertWritable(backup);
+
+  // Phase 1: serialize + validate everything up front.
+  const jobs: { name: string; label: string; text: string }[] = [];
   for (let i = 0; i < SLOT_COUNT; i++) {
     const pattern = slots[i];
     if (!pattern) continue;
-    // The chart's recognized note range is 12-108; writing outside it is untested
-    // territory on the hardware, so refuse rather than risk odd device behavior.
-    const bad = pattern.steps.find((s) => s.note < 12 || s.note > 108);
-    if (bad) throw new Error(`Slot ${slotLabel(i)}: note ${bad.note} is outside the device's 12-108 range`);
-    // create:false — the file must already exist on a real device; its absence
-    // means this is not a TB-03 backup folder, and we stop before damage.
-    const handle = await backup.getFileHandle(slotFilename(i));
-    const writable = await handle.createWritable();
-    await writable.write(serializePatternPrm(pattern));
-    await writable.close();
-    written++;
+    jobs.push({ name: slotFilename(i), label: slotLabel(i), text: serializePatternPrm(pattern) });
   }
-  return written;
+  if (tracks) {
+    tracks.forEach((text, i) => jobs.push({ name: trackFilename(i), label: `track ${i + 1}`, text }));
+  }
+
+  // Phase 2: write. create:false means a missing file (not a TB-03 folder)
+  // aborts — here, before any write, because fingerprinting ran in phase 1.
+  const written: string[] = [];
+  for (const job of jobs) {
+    try {
+      const handle = await backup.getFileHandle(job.name);
+      const writable = await handle.createWritable();
+      await writable.write(job.text);
+      await writable.close();
+      written.push(job.label);
+    } catch (e) {
+      throw new PartialWriteError(written, job.label, e);
+    }
+  }
+  return written.filter((l) => !l.startsWith("track ")).length;
+}
+
+async function assertWritable(backup: FileSystemDirectoryHandle): Promise<void> {
+  const handle = backup as FileSystemDirectoryHandle & {
+    queryPermission?: (d: { mode: string }) => Promise<PermissionState>;
+    requestPermission?: (d: { mode: string }) => Promise<PermissionState>;
+  };
+  if (!handle.queryPermission) return; // older browsers: let the write attempt surface failure
+  let state = await handle.queryPermission({ mode: "readwrite" });
+  if (state === "prompt") state = (await handle.requestPermission?.({ mode: "readwrite" })) ?? state;
+  if (state !== "granted") throw new Error("Write permission for the device folder was not granted");
 }
 
 async function readText(dir: FileSystemDirectoryHandle, name: string): Promise<string> {

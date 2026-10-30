@@ -42,6 +42,11 @@ let nextLogId = 0;
 const stateListeners = new Set<() => void>();
 const logListeners = new Set<() => void>();
 
+// Stable identities (hoisted so useSyncExternalStore doesn't resubscribe each render).
+const subscribeState = (cb: () => void) => (stateListeners.add(cb), () => void stateListeners.delete(cb));
+const subscribeLog = (cb: () => void) => (logListeners.add(cb), () => void logListeners.delete(cb));
+const onPortsChange = () => setState({ inputs: engine.inputs, outputs: engine.outputs });
+
 function setState(patch: Partial<MidiState>): void {
   state = { ...state, ...patch };
   for (const l of stateListeners) l();
@@ -67,28 +72,36 @@ function pushLog(message: MidiMessage): void {
   for (const l of logListeners) l();
 }
 
+let enabling: Promise<void> | null = null;
+
 export const midiStore = {
-  async enable(): Promise<void> {
-    if (state.ready) return;
-    try {
-      await engine.init();
-      engine.onMessage(pushLog);
-      engine.onPortsChange(() => setState({ inputs: engine.inputs, outputs: engine.outputs }));
-      const input = engine.inputs.find((p) => TB03_NAME.test(p.name)) ?? null;
-      const output = engine.outputs.find((p) => TB03_NAME.test(p.name)) ?? null;
-      if (input) engine.selectInput(input.id);
-      if (output) engine.selectOutput(output.id);
-      setState({
-        ready: true,
-        error: null,
-        inputs: engine.inputs,
-        outputs: engine.outputs,
-        inputId: input?.id ?? null,
-        outputId: output?.id ?? null,
-      });
-    } catch (e) {
-      setState({ error: e instanceof Error ? e.message : String(e) });
-    }
+  enable(): Promise<void> {
+    if (state.ready) return Promise.resolve();
+    // Coalesce concurrent callers (App effect + a user click under StrictMode)
+    // so init and the listener wiring happen exactly once.
+    enabling ??= (async () => {
+      try {
+        await engine.init();
+        engine.onMessage(pushLog);
+        engine.onPortsChange(onPortsChange);
+        const input = engine.inputs.find((p) => TB03_NAME.test(p.name)) ?? null;
+        const output = engine.outputs.find((p) => TB03_NAME.test(p.name)) ?? null;
+        if (input) engine.selectInput(input.id);
+        if (output) engine.selectOutput(output.id);
+        setState({
+          ready: true,
+          error: null,
+          inputs: engine.inputs,
+          outputs: engine.outputs,
+          inputId: input?.id ?? null,
+          outputId: output?.id ?? null,
+        });
+      } catch (e) {
+        enabling = null; // allow a retry after a failure
+        setState({ error: e instanceof Error ? e.message : String(e) });
+      }
+    })();
+    return enabling;
   },
 
   selectInput(id: string | null): void {
@@ -121,15 +134,9 @@ export const midiStore = {
 };
 
 export function useMidi(): MidiState {
-  return useSyncExternalStore(
-    (cb) => (stateListeners.add(cb), () => stateListeners.delete(cb)),
-    () => state,
-  );
+  return useSyncExternalStore(subscribeState, () => state);
 }
 
 export function useMidiLog(): LogEntry[] {
-  return useSyncExternalStore(
-    (cb) => (logListeners.add(cb), () => logListeners.delete(cb)),
-    () => log,
-  );
+  return useSyncExternalStore(subscribeLog, () => log);
 }

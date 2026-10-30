@@ -6,6 +6,7 @@ import type { Pattern } from "../core/pattern/model";
 import { clonePattern } from "../core/pattern/edit";
 import {
   fromDeviceSlots,
+  PartialWriteError,
   readDevice,
   resolveBackupDir,
   writeSlots,
@@ -40,7 +41,10 @@ let state: LibraryState = {
 };
 
 let backupDir: FileSystemDirectoryHandle | null = null;
+/** True while a device read/write is in flight — guards against overlapping ops. */
+let deviceBusy = false;
 const listeners = new Set<() => void>();
+const subscribe = (cb: () => void) => (listeners.add(cb), () => void listeners.delete(cb));
 
 function setState(patch: Partial<LibraryState>): void {
   state = { ...state, ...patch };
@@ -75,18 +79,21 @@ async function snapshotDevice(label: string): Promise<PatternSet> {
   return snapshot;
 }
 
+let initializing: Promise<void> | null = null;
+
 export const libraryStore = {
-  async init(): Promise<void> {
-    if (state.loaded) return;
-    try {
-      const [patterns, sets] = await Promise.all([
-        dbGetAll<LibraryPattern>("patterns"),
-        dbGetAll<PatternSet>("sets"),
-      ]);
-      setState({ loaded: true, patterns: sortedPatterns(patterns), sets: sortedSets(sets) });
-    } catch (e) {
-      setState({ loaded: true, error: message(e) });
-    }
+  init(): Promise<void> {
+    if (state.loaded) return Promise.resolve();
+    initializing ??= (async () => {
+      // Ask the browser to keep the library (and the safety snapshots) durable.
+      try {
+        await navigator.storage?.persist?.();
+      } catch {
+        // best-effort
+      }
+      await loadFromDb();
+    })();
+    return initializing;
   },
 
   async savePattern(pattern: Pattern, meta: { id?: string; name: string; tags?: string[] }): Promise<LibraryPattern> {
@@ -99,54 +106,72 @@ export const libraryStore = {
       createdAt: existing?.createdAt ?? Date.now(),
       updatedAt: Date.now(),
     };
-    await dbPut("patterns", entry);
-    setState({ patterns: sortedPatterns([...state.patterns.filter((p) => p.id !== entry.id), entry]) });
-    return entry;
+    try {
+      await dbPut("patterns", entry);
+      setState({
+        error: null,
+        patterns: sortedPatterns([...state.patterns.filter((p) => p.id !== entry.id), entry]),
+      });
+      return entry;
+    } catch (e) {
+      setState({ error: `Couldn't save the pattern: ${message(e)}` });
+      throw e; // caller needs to know the save failed
+    }
   },
 
-  async updatePatternMeta(id: string, meta: { name?: string; tags?: string[] }): Promise<void> {
+  updatePatternMeta(id: string, meta: { name?: string; tags?: string[] }): Promise<void> {
     const existing = state.patterns.find((p) => p.id === id);
-    if (!existing) return;
+    if (!existing) return Promise.resolve();
     const entry = { ...existing, ...meta, updatedAt: Date.now() };
-    await dbPut("patterns", entry);
-    setState({ patterns: sortedPatterns([...state.patterns.filter((p) => p.id !== id), entry]) });
-  },
-
-  async deletePattern(id: string): Promise<void> {
-    await dbDelete("patterns", id);
-    setState({ patterns: state.patterns.filter((p) => p.id !== id) });
-  },
-
-  async createSet(name: string): Promise<void> {
-    await persistSet({
-      id: crypto.randomUUID(),
-      name: name.trim() || "New set",
-      kind: "set",
-      createdAt: Date.now(),
-      slots: emptySlots(),
-      tracks: null,
+    return guard("update the pattern", async () => {
+      await dbPut("patterns", entry);
+      setState({ patterns: sortedPatterns([...state.patterns.filter((p) => p.id !== id), entry]) });
     });
   },
 
-  async renameSet(id: string, name: string): Promise<void> {
+  deletePattern(id: string): Promise<void> {
+    return guard("delete the pattern", async () => {
+      await dbDelete("patterns", id);
+      setState({ patterns: state.patterns.filter((p) => p.id !== id) });
+    });
+  },
+
+  createSet(name: string): Promise<void> {
+    return guard("create the set", () =>
+      persistSet({
+        id: crypto.randomUUID(),
+        name: name.trim() || "New set",
+        kind: "set",
+        createdAt: Date.now(),
+        slots: emptySlots(),
+        tracks: null,
+      }),
+    );
+  },
+
+  renameSet(id: string, name: string): Promise<void> {
     const set = state.sets.find((s) => s.id === id);
-    if (set) await persistSet({ ...set, name });
+    if (!set) return Promise.resolve();
+    return guard("rename the set", () => persistSet({ ...set, name }));
   },
 
-  async deleteSet(id: string): Promise<void> {
-    await dbDelete("sets", id);
-    setState({ sets: state.sets.filter((s) => s.id !== id) });
+  deleteSet(id: string): Promise<void> {
+    return guard("delete the set", async () => {
+      await dbDelete("sets", id);
+      setState({ sets: state.sets.filter((s) => s.id !== id) });
+    });
   },
 
-  async assignSlot(setId: string, slot: number, pattern: Pattern | null): Promise<void> {
+  assignSlot(setId: string, slot: number, pattern: Pattern | null): Promise<void> {
     const set = state.sets.find((s) => s.id === setId);
-    if (!set || set.kind === "snapshot") return;
+    if (!set || set.kind === "snapshot") return Promise.resolve();
     const slots = [...set.slots];
     slots[slot] = pattern ? clonePattern(pattern) : null;
-    await persistSet({ ...set, slots });
+    return guard("update the set", () => persistSet({ ...set, slots }));
   },
 
   async connectDevice(): Promise<void> {
+    if (deviceBusy) return;
     setState({ error: null, notice: null });
     if (typeof window.showDirectoryPicker !== "function") {
       setState({
@@ -163,6 +188,7 @@ export const libraryStore = {
       setState({ error: `Folder picker failed: ${message(e)}` });
       return;
     }
+    deviceBusy = true;
     setState({ busy: "Reading device…" });
     try {
       backupDir = await resolveBackupDir(picked);
@@ -171,11 +197,13 @@ export const libraryStore = {
       setState({
         busy: null,
         deviceName: picked.name,
-        notice: "Device connected. A snapshot of its 96 patterns was saved.",
+        notice: "Device connected. A snapshot of its 96 patterns and 7 tracks was saved.",
       });
     } catch (e) {
       backupDir = null;
       setState({ busy: null, deviceName: null, error: `Not a TB-03 backup folder: ${message(e)}` });
+    } finally {
+      deviceBusy = false;
     }
   },
 
@@ -185,26 +213,48 @@ export const libraryStore = {
   },
 
   async pullSnapshot(): Promise<void> {
+    if (deviceBusy || !backupDir) return;
+    deviceBusy = true;
     setState({ busy: "Reading device…", error: null });
     try {
       await snapshotDevice(`Device snapshot — ${stamp()}`);
       setState({ busy: null, notice: "Snapshot saved." });
     } catch (e) {
       setState({ busy: null, error: message(e) });
+    } finally {
+      deviceBusy = false;
     }
   },
 
   async writeSetToDevice(setId: string): Promise<void> {
+    if (deviceBusy) return;
     const set = state.sets.find((s) => s.id === setId);
     if (!set || !backupDir) return;
+    deviceBusy = true;
     setState({ busy: "Writing to device…", error: null, notice: null, writeRitual: null });
     try {
-      // Safety decision: snapshot current device contents before any write.
+      // Safety: snapshot current device contents before any write, and confirm
+      // it's durably committed (dbPut resolves on transaction complete) BEFORE
+      // the first byte is overwritten — so recovery is always possible.
       await snapshotDevice(`Device snapshot — ${stamp()} (before “${set.name}”)`);
-      const written = await writeSlots(backupDir, set.slots);
+      // Restoring a snapshot also rewrites the 7 track files (a true restore);
+      // a plain set leaves tracks alone.
+      const written = await writeSlots(backupDir, set.slots, set.kind === "snapshot" ? set.tracks : null);
       setState({ busy: null, writeRitual: { written, setName: set.name } });
     } catch (e) {
-      setState({ busy: null, error: message(e) });
+      if (e instanceof PartialWriteError) {
+        setState({
+          busy: null,
+          error:
+            `Write stopped partway: slots ${e.writtenLabels.join(", ") || "(none)"} were changed, then ${e.failedLabel} failed. ` +
+            `The device memory is now mixed. A snapshot from just before this write is saved in your library — ` +
+            `restore it (write it back, then eject + [TAP]) to recover.`,
+        });
+      } else {
+        setState({ busy: null, error: message(e) });
+      }
+    } finally {
+      deviceBusy = false;
     }
   },
 
@@ -212,6 +262,29 @@ export const libraryStore = {
     if (state.writeRitual) setState({ writeRitual: null });
   },
 };
+
+async function loadFromDb(): Promise<void> {
+  try {
+    const [patterns, sets] = await Promise.all([
+      dbGetAll<LibraryPattern>("patterns"),
+      dbGetAll<PatternSet>("sets"),
+    ]);
+    setState({ loaded: true, patterns: sortedPatterns(patterns), sets: sortedSets(sets) });
+  } catch (e) {
+    setState({ loaded: true, error: message(e) });
+  }
+}
+
+/** Run a fire-and-forget library mutation, surfacing any IndexedDB failure to
+ * the UI instead of leaving a silent unhandled rejection. */
+async function guard(action: string, op: () => Promise<void>): Promise<void> {
+  try {
+    await op();
+    if (state.error) setState({ error: null });
+  } catch (e) {
+    setState({ error: `Couldn't ${action}: ${message(e)}` });
+  }
+}
 
 function stamp(): string {
   const d = new Date();
@@ -224,8 +297,5 @@ function message(e: unknown): string {
 }
 
 export function useLibrary(): LibraryState {
-  return useSyncExternalStore(
-    (cb) => (listeners.add(cb), () => listeners.delete(cb)),
-    () => state,
-  );
+  return useSyncExternalStore(subscribe, () => state);
 }

@@ -25,6 +25,7 @@ let state: SessionState = {
 };
 
 const listeners = new Set<() => void>();
+const subscribe = (cb: () => void) => (listeners.add(cb), () => void listeners.delete(cb));
 
 function setState(patch: Partial<SessionState>): void {
   state = { ...state, ...patch };
@@ -59,8 +60,5 @@ export const session = {
 };
 
 export function useSession(): SessionState {
-  return useSyncExternalStore(
-    (cb) => (listeners.add(cb), () => listeners.delete(cb)),
-    () => state,
-  );
+  return useSyncExternalStore(subscribe, () => state);
 }

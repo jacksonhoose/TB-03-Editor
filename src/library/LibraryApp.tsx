@@ -70,6 +70,7 @@ export function LibraryApp() {
                 onToggle={() => setOpenSetId(s.id === openSetId ? null : s.id)}
                 selectedPattern={selectedPattern}
                 deviceConnected={library.deviceName !== null}
+                busy={!!library.busy}
               />
             ))}
           </ul>
@@ -95,15 +96,15 @@ function DevicePanel() {
       </div>
       {library.deviceName ? (
         <>
-          <button className="small-action" onClick={() => libraryStore.pullSnapshot()}>
+          <button className="small-action" disabled={!!library.busy} onClick={() => libraryStore.pullSnapshot()}>
             Snapshot device
           </button>
-          <button className="small-action" onClick={() => libraryStore.disconnectDevice()}>
+          <button className="small-action" disabled={!!library.busy} onClick={() => libraryStore.disconnectDevice()}>
             Disconnect
           </button>
         </>
       ) : (
-        <button className="small-action" onClick={() => libraryStore.connectDevice()}>
+        <button className="small-action" disabled={!!library.busy} onClick={() => libraryStore.connectDevice()}>
           Connect device folder
         </button>
       )}
@@ -173,12 +174,14 @@ function SetRow({
   onToggle,
   selectedPattern,
   deviceConnected,
+  busy,
 }: {
   set: PatternSet;
   open: boolean;
   onToggle(): void;
   selectedPattern: LibraryPattern | null;
   deviceConnected: boolean;
+  busy: boolean;
 }) {
   const [confirmingWrite, setConfirmingWrite] = useState(false);
   const filled = set.slots.filter(Boolean).length;
@@ -195,9 +198,12 @@ function SetRow({
         {deviceConnected &&
           (confirmingWrite ? (
             <span className="confirm-write">
-              Overwrites {filled} device slot{filled === 1 ? "" : "s"} (snapshot taken first)
+              Overwrites {filled} slot{filled === 1 ? "" : "s"} on the connected device
+              {set.kind === "snapshot" ? " (patterns + tracks)" : ""} — make sure it's the right TB-03. A snapshot is
+              taken first.
               <button
                 className="small-action danger"
+                disabled={busy}
                 onClick={() => {
                   setConfirmingWrite(false);
                   libraryStore.writeSetToDevice(set.id);
@@ -210,7 +216,11 @@ function SetRow({
               </button>
             </span>
           ) : (
-            <button className="small-action" disabled={filled === 0} onClick={() => setConfirmingWrite(true)}>
+            <button
+              className="small-action"
+              disabled={filled === 0 || busy}
+              onClick={() => setConfirmingWrite(true)}
+            >
               Write to device…
             </button>
           ))}

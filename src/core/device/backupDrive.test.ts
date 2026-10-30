@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseSlotFilename, slotFilename, trackFilename } from "./files";
-import { readDevice, resolveBackupDir, writeSlots } from "./backupDrive";
-import { emptyPattern } from "../pattern/model";
+import { PartialWriteError, readDevice, resolveBackupDir, writeSlots } from "./backupDrive";
+import { emptyPattern, type Pattern } from "../pattern/model";
 import { serializePatternPrm } from "../pattern/prm";
 import { emptySlots, slotLabel, slotSection } from "../library/types";
 
@@ -30,8 +30,9 @@ describe("slot filenames", () => {
   });
 });
 
-/** Minimal in-memory stand-in for a FileSystemDirectoryHandle. */
-function fakeBackupDir(files: Map<string, string>) {
+/** Minimal in-memory stand-in for a FileSystemDirectoryHandle. `failOn` makes
+ * writes to a given filename throw, to exercise mid-write failure. */
+function fakeBackupDir(files: Map<string, string>, failOn?: string) {
   return {
     async getFileHandle(name: string, opts?: { create?: boolean }) {
       if (!files.has(name) && !opts?.create) throw new DOMException("NotFound", "NotFoundError");
@@ -43,6 +44,7 @@ function fakeBackupDir(files: Map<string, string>) {
         async createWritable() {
           return {
             async write(text: string) {
+              if (name === failOn) throw new Error("simulated I/O failure");
               files.set(name, text);
             },
             async close() {},
@@ -54,6 +56,13 @@ function fakeBackupDir(files: Map<string, string>) {
       throw new DOMException("NotFound", "NotFoundError");
     },
   } as unknown as FileSystemDirectoryHandle;
+}
+
+/** A pattern the editor can't produce (note out of 0-127) — for validation tests. */
+function corruptPattern(): Pattern {
+  const p = emptyPattern();
+  p.steps[0] = { state: "note", note: 200, accent: false, slide: false };
+  return p;
 }
 
 function fullDeviceFiles(): Map<string, string> {
@@ -91,6 +100,15 @@ describe("backup drive IO", () => {
     expect(files.get(slotFilename(1))).toBe(before);
   });
 
+  it("writes the 7 track files back when given them", async () => {
+    const files = fullDeviceFiles();
+    const dir = fakeBackupDir(files);
+    const tracks = Array.from({ length: 7 }, (_, i) => `BARS\t= ${i + 1}\nDS_BAR\t= 0\n`);
+    await writeSlots(dir, emptySlots(), tracks);
+    expect(files.get(trackFilename(0))).toBe("BARS\t= 1\nDS_BAR\t= 0\n");
+    expect(files.get(trackFilename(6))).toBe("BARS\t= 7\nDS_BAR\t= 0\n");
+  });
+
   it("refuses to write into a folder missing the device files", async () => {
     const dir = fakeBackupDir(new Map());
     const slots = emptySlots();
@@ -98,9 +116,37 @@ describe("backup drive IO", () => {
     await expect(writeSlots(dir, slots)).rejects.toThrow();
   });
 
-  it("resolveBackupDir accepts the BACKUP folder itself", async () => {
+  it("validates all patterns BEFORE writing any — a bad pattern causes no partial write", async () => {
+    const files = fullDeviceFiles();
+    const untouched = files.get(slotFilename(0))!;
+    const dir = fakeBackupDir(files);
+    const slots = emptySlots();
+    slots[0] = emptyPattern(); // fine
+    slots[50] = corruptPattern(); // note 200 -> serialize throws in phase 1
+    await expect(writeSlots(dir, slots)).rejects.toThrow(/NOTE/);
+    expect(files.get(slotFilename(0))).toBe(untouched); // nothing written
+  });
+
+  it("reports which slots were written when an I/O error hits mid-write", async () => {
+    const files = fullDeviceFiles();
+    const dir = fakeBackupDir(files, slotFilename(24)); // slot 2-01 fails
+    const slots = emptySlots();
+    slots[0] = emptyPattern();
+    slots[1] = emptyPattern();
+    slots[24] = emptyPattern();
+    slots[25] = emptyPattern();
+    const err = await writeSlots(dir, slots).catch((e) => e);
+    expect(err).toBeInstanceOf(PartialWriteError);
+    expect(err.writtenLabels).toEqual(["1-01", "1-02"]);
+    expect(err.failedLabel).toBe("2-01");
+  });
+
+  it("resolveBackupDir accepts a real backup folder and rejects decoys", async () => {
     const dir = fakeBackupDir(fullDeviceFiles());
     expect(await resolveBackupDir(dir)).toBe(dir);
     await expect(resolveBackupDir(fakeBackupDir(new Map()))).rejects.toThrow();
+    // a folder with only slot 0 is no longer enough (fuller fingerprint)
+    const onlySlot0 = new Map([[slotFilename(0), serializePatternPrm(emptyPattern())]]);
+    await expect(resolveBackupDir(fakeBackupDir(onlySlot0))).rejects.toThrow();
   });
 });

@@ -27,8 +27,12 @@ function run<T>(store: StoreName, mode: IDBTransactionMode, op: (s: IDBObjectSto
       new Promise<T>((resolve, reject) => {
         const tx = db.transaction(store, mode);
         const request = op(tx.objectStore(store));
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error ?? new Error("IndexedDB request failed"));
+        let result: T;
+        request.onsuccess = () => (result = request.result);
+        // Resolve on transaction COMMIT, not request success — otherwise a write
+        // can be reported durable while its transaction is still able to abort.
+        tx.oncomplete = () => resolve(result);
+        tx.onabort = tx.onerror = () => reject(tx.error ?? request.error ?? new Error("IndexedDB transaction failed"));
       }),
   );
 }
