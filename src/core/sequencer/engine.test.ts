@@ -126,6 +126,20 @@ describe("PreviewEngine", () => {
     expect(engine.position()).toBeNull();
   });
 
+  it("reports the ordinal of the currently sounding pass (for the song cursor)", () => {
+    const { engine, setNow } = makeEngine(twoNotePattern()); // 250ms loop, first pass at 1010
+    engine.start();
+    expect(engine.playingPass()).toBeNull(); // now=1000, before first pass
+    setNow(1100);
+    engine.tick();
+    expect(engine.playingPass()).toBe(0);
+    setNow(1300);
+    engine.tick();
+    expect(engine.playingPass()).toBe(1);
+    engine.stop();
+    expect(engine.playingPass()).toBeNull();
+  });
+
   it("dispatches CC102 on the configured channel for slides", () => {
     const { engine, sent } = makeEngine(slidePattern());
     engine.start();

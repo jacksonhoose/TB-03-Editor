@@ -100,13 +100,14 @@ describe("backup drive IO", () => {
     expect(files.get(slotFilename(1))).toBe(before);
   });
 
-  it("writes the 7 track files back when given them", async () => {
+  it("writes the given track files (sparse) back", async () => {
     const files = fullDeviceFiles();
     const dir = fakeBackupDir(files);
-    const tracks = Array.from({ length: 7 }, (_, i) => `BARS\t= ${i + 1}\nDS_BAR\t= 0\n`);
-    await writeSlots(dir, emptySlots(), tracks);
-    expect(files.get(trackFilename(0))).toBe("BARS\t= 1\nDS_BAR\t= 0\n");
-    expect(files.get(trackFilename(6))).toBe("BARS\t= 7\nDS_BAR\t= 0\n");
+    // write only track 3 (index 2), leaving the others untouched
+    const before6 = files.get(trackFilename(5));
+    await writeSlots(dir, emptySlots(), [{ index: 2, text: "BARS\t= 9\nDS_BAR\t= 0\n" }]);
+    expect(files.get(trackFilename(2))).toBe("BARS\t= 9\nDS_BAR\t= 0\n");
+    expect(files.get(trackFilename(5))).toBe(before6);
   });
 
   it("refuses to write into a folder missing the device files", async () => {

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Pattern } from "../core/pattern/model";
 
-export type View = "edit" | "library" | "monitor";
+export type View = "edit" | "song" | "library" | "monitor";
 
 export interface LoadRequest {
   pattern: Pattern;

@@ -80,7 +80,7 @@ export async function readDevice(backup: FileSystemDirectoryHandle): Promise<Dev
 export async function writeSlots(
   backup: FileSystemDirectoryHandle,
   slots: (Pattern | null)[],
-  tracks?: string[] | null,
+  trackFiles?: { index: number; text: string }[] | null,
 ): Promise<number> {
   await assertWritable(backup);
 
@@ -91,8 +91,10 @@ export async function writeSlots(
     if (!pattern) continue;
     jobs.push({ name: slotFilename(i), label: slotLabel(i), text: serializePatternPrm(pattern) });
   }
-  if (tracks) {
-    tracks.forEach((text, i) => jobs.push({ name: trackFilename(i), label: `track ${i + 1}`, text }));
+  if (trackFiles) {
+    for (const tf of trackFiles) {
+      jobs.push({ name: trackFilename(tf.index), label: `track ${tf.index + 1}`, text: tf.text });
+    }
   }
 
   // Phase 2: write. create:false means a missing file (not a TB-03 folder)

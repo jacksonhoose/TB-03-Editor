@@ -20,6 +20,7 @@ export interface PreviewDeps {
 }
 
 interface Pass {
+  ordinal: number;
   start: number;
   stepMs: number;
   loopMs: number;
@@ -51,6 +52,7 @@ export class PreviewEngine {
   private passes: Pass[] = [];
   private notesUsed = new Set<number>();
   private lastChannel = 1;
+  private passCounter = 0;
   private deps: PreviewDeps;
 
   constructor(deps: PreviewDeps) {
@@ -70,6 +72,7 @@ export class PreviewEngine {
     this.nextPassStart = this.deps.now() + START_DELAY_MS;
     this.pending = [];
     this.passes = [];
+    this.passCounter = 0;
     // Fresh session: don't carry note-offs from a previous play. (flushNotes
     // can't clear this itself — the delayed safety flush needs it to persist.)
     this.notesUsed.clear();
@@ -99,6 +102,18 @@ export class PreviewEngine {
     const pass = this.passes.find((p) => p.start <= now && now < p.start + p.loopMs);
     if (!this.timer || !pass) return null;
     return Math.min(Math.floor((now - pass.start) / pass.stepMs), pass.endStep);
+  }
+
+  /**
+   * Ordinal of the pass (loop) currently sounding, counting from 0 at start.
+   * For song playback where each pass is one bar, `ordinal % barCount` is the
+   * current bar. Null when stopped or between passes.
+   */
+  playingPass(): number | null {
+    if (!this.timer) return null;
+    const now = this.deps.now();
+    const pass = this.passes.find((p) => p.start <= now && now < p.start + p.loopMs);
+    return pass ? pass.ordinal : null;
   }
 
   /** Generates and dispatches due events. Public so tests can drive time manually. */
@@ -135,6 +150,7 @@ export class PreviewEngine {
     }
     this.pending.sort((a, b) => a.at - b.at);
     this.passes.push({
+      ordinal: this.passCounter++,
       start: this.nextPassStart,
       stepMs: loopMs / (pattern.endStep + 1),
       loopMs,

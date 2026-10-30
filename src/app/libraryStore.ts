@@ -239,7 +239,9 @@ export const libraryStore = {
       await snapshotDevice(`Device snapshot — ${stamp()} (before “${set.name}”)`);
       // Restoring a snapshot also rewrites the 7 track files (a true restore);
       // a plain set leaves tracks alone.
-      const written = await writeSlots(backupDir, set.slots, set.kind === "snapshot" ? set.tracks : null);
+      const trackFiles =
+        set.kind === "snapshot" && set.tracks ? set.tracks.map((text, index) => ({ index, text })) : null;
+      const written = await writeSlots(backupDir, set.slots, trackFiles);
       setState({ busy: null, writeRitual: { written, setName: set.name } });
     } catch (e) {
       if (e instanceof PartialWriteError) {
@@ -249,6 +251,34 @@ export const libraryStore = {
             `Write stopped partway: slots ${e.writtenLabels.join(", ") || "(none)"} were changed, then ${e.failedLabel} failed. ` +
             `The device memory is now mixed. A snapshot from just before this write is saved in your library — ` +
             `restore it (write it back, then eject + [TAP]) to recover.`,
+        });
+      } else {
+        setState({ busy: null, error: message(e) });
+      }
+    } finally {
+      deviceBusy = false;
+    }
+  },
+
+  /** Write a song: the set's patterns plus one track file, so the arrangement
+   * is self-contained on the device. trackIndex is 0-based (track 1 = 0). */
+  async writeSongToDevice(setId: string, trackIndex: number, trackText: string, songName: string): Promise<void> {
+    if (deviceBusy) return;
+    const set = state.sets.find((s) => s.id === setId);
+    if (!set || !backupDir) return;
+    deviceBusy = true;
+    setState({ busy: "Writing to device…", error: null, notice: null, writeRitual: null });
+    try {
+      await snapshotDevice(`Device snapshot — ${stamp()} (before song “${songName}”)`);
+      const written = await writeSlots(backupDir, set.slots, [{ index: trackIndex, text: trackText }]);
+      setState({ busy: null, writeRitual: { written, setName: `${songName} (track ${trackIndex + 1})` } });
+    } catch (e) {
+      if (e instanceof PartialWriteError) {
+        setState({
+          busy: null,
+          error:
+            `Write stopped partway: ${e.writtenLabels.join(", ") || "(none)"} were changed, then ${e.failedLabel} failed. ` +
+            `A snapshot from just before this write is in your library — restore it to recover.`,
         });
       } else {
         setState({ busy: null, error: message(e) });

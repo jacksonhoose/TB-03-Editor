@@ -1,9 +1,9 @@
 /** Minimal promise wrapper over IndexedDB for the pattern library. */
 
 const DB_NAME = "tb03-editor";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
-export type StoreName = "patterns" | "sets";
+export type StoreName = "patterns" | "sets" | "songs";
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -14,6 +14,7 @@ function open(): Promise<IDBDatabase> {
       const db = request.result;
       if (!db.objectStoreNames.contains("patterns")) db.createObjectStore("patterns", { keyPath: "id" });
       if (!db.objectStoreNames.contains("sets")) db.createObjectStore("sets", { keyPath: "id" });
+      if (!db.objectStoreNames.contains("songs")) db.createObjectStore("songs", { keyPath: "id" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("IndexedDB open failed"));

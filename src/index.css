@@ -485,6 +485,132 @@ button {
   padding: 0 0.2rem;
 }
 
+/* ---------- song view ---------- */
+
+.song {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.song-empty {
+  color: var(--silver-dim);
+  padding: 2rem 0.5rem;
+}
+
+.song-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.song-head select,
+.song-source select {
+  font: inherit;
+  background: var(--plate);
+  color: var(--silver);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.85rem;
+}
+
+.song-source {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.song-hint {
+  font-size: 0.75rem;
+  color: var(--silver-dim);
+}
+
+.song-transport {
+  display: flex;
+  align-items: flex-end;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.bar-list-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.9rem;
+  margin-bottom: 0.5rem;
+}
+
+.bar-list-head h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  letter-spacing: 0.12em;
+  font-weight: 600;
+}
+
+.bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-width: 32rem;
+}
+
+.bar-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.bar-row.playing {
+  border-color: var(--led);
+  box-shadow: 0 0 8px 0 var(--led-glow);
+}
+
+.bar-num {
+  width: 2rem;
+  font-size: 0.78rem;
+  color: var(--silver-dim);
+  text-align: right;
+}
+
+.bar-row select {
+  font: inherit;
+  background: var(--glass);
+  color: var(--led);
+  border: 1px solid #52291a;
+  border-radius: 3px;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.85rem;
+}
+
+.bar-row select.empty-slot {
+  color: var(--silver-dim);
+  border-color: var(--edge);
+  background: var(--plate);
+}
+
+.bar-transpose {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: auto;
+}
+
+.transpose-val {
+  min-width: 2rem;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--silver);
+}
+
 /* ---------- scale bar ---------- */
 
 .scale-bar {

@@ -3,11 +3,13 @@ import { midiStore, useMidi } from "./midiStore";
 import { libraryStore } from "./libraryStore";
 import { session, useSession, type View } from "./session";
 import { EditorApp } from "../editor/EditorApp";
+import { SongApp } from "../song/SongApp";
 import { LibraryApp } from "../library/LibraryApp";
 import { MonitorApp } from "../spike/MonitorApp";
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "edit", label: "Edit" },
+  { id: "song", label: "Song" },
   { id: "library", label: "Library" },
   { id: "monitor", label: "Monitor" },
 ];
@@ -46,7 +48,15 @@ export function App() {
           )}
         </div>
       </header>
-      {view === "edit" ? <EditorApp /> : view === "library" ? <LibraryApp /> : <MonitorApp />}
+      {view === "edit" ? (
+        <EditorApp />
+      ) : view === "song" ? (
+        <SongApp />
+      ) : view === "library" ? (
+        <LibraryApp />
+      ) : (
+        <MonitorApp />
+      )}
     </div>
   );
 }
