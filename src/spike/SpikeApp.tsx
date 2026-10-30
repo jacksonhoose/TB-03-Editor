@@ -38,7 +38,7 @@ export function SpikeApp() {
   const refreshPorts = useCallback(() => {
     setInputs(engine.inputs);
     setOutputs(engine.outputs);
-  }, [engine]);
+  }, []);
 
   const enable = async () => {
     try {
