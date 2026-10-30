@@ -1,3 +1,5 @@
+import { scalePitchClasses, type Scale } from "../core/music/scales";
+
 const KEYS = [
   { pc: 0, name: "C", black: false },
   { pc: 1, name: "C#", black: true },
@@ -16,21 +18,27 @@ const KEYS = [
 
 /**
  * One-octave entry strip: sets the selected step's pitch class and advances
- * to the next step, like the hardware's pitch-entry flow but visible.
+ * to the next step, like the hardware's pitch-entry flow but visible. When a
+ * scale is active, out-of-scale keys are dimmed and disabled.
  */
-export function Keyboard({ onKey }: { onKey(pitchIndex: number): void }) {
+export function Keyboard({ onKey, scale }: { onKey(pitchIndex: number): void; scale: Scale | null }) {
+  const allowed = scale ? scalePitchClasses(scale) : null;
   return (
     <section className="keyboard" aria-label="Pitch entry keyboard">
-      {KEYS.map((key, i) => (
-        <button
-          key={i}
-          className={`key ${key.black ? "black" : "white"}`}
-          onClick={() => onKey(key.pc)}
-          aria-label={`Set pitch ${key.name}`}
-        >
-          {key.name}
-        </button>
-      ))}
+      {KEYS.map((key, i) => {
+        const outOfScale = allowed !== null && !allowed.has(key.pc % 12);
+        return (
+          <button
+            key={i}
+            className={`key ${key.black ? "black" : "white"} ${outOfScale ? "out-of-scale" : ""}`}
+            onClick={() => onKey(key.pc)}
+            disabled={outOfScale}
+            aria-label={`Set pitch ${key.name}`}
+          >
+            {key.name}
+          </button>
+        );
+      })}
     </section>
   );
 }

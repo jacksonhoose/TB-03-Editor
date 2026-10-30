@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { PLAYABLE_MAX, PLAYABLE_MIN, type Pattern, type Step } from "../core/pattern/model";
 import { noteName } from "../core/pattern/notes";
+import { snapToScale, type Scale } from "../core/music/scales";
 
 interface Props {
   pattern: Pattern;
@@ -13,6 +14,7 @@ interface Props {
   onGestureStart(): void;
   onGesturePreview(index: number, change: Partial<Step>): void;
   onGestureEnd(): void;
+  scale: Scale | null;
 }
 
 const DRAG_PX_PER_SEMITONE = 7;
@@ -115,6 +117,7 @@ function NoteCell({
   onGestureStart,
   onGesturePreview,
   onGestureEnd,
+  scale,
 }: Props & { index: number; step: Step; playing: boolean; className: string }) {
   const drag = useRef<{ startY: number; startNote: number } | null>(null);
 
@@ -132,7 +135,9 @@ function NoteCell({
         if (!drag.current) return;
         const delta = Math.round((drag.current.startY - e.clientY) / DRAG_PX_PER_SEMITONE);
         // Chart-recognized range is 12-108, but the hardware itself plays 12-84.
-        const note = Math.min(PLAYABLE_MAX, Math.max(PLAYABLE_MIN, drag.current.startNote + delta));
+        const chromatic = Math.min(PLAYABLE_MAX, Math.max(PLAYABLE_MIN, drag.current.startNote + delta));
+        // When a scale is active the drag moves through scale degrees.
+        const note = scale ? snapToScale(chromatic, scale) : chromatic;
         if (note !== step.note) onGesturePreview(index, { note });
       }}
       onPointerUp={() => {

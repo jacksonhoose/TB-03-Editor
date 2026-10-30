@@ -1,24 +1,36 @@
 import { useState } from "react";
 import type { Pattern } from "../core/pattern/model";
+import { PITCH_CLASS_NAMES } from "../core/pattern/notes";
 import { randomPattern, mutate, type GenerateOptions } from "../core/pattern/generate";
+import type { Scale } from "../core/music/scales";
 
-const PITCH_CLASSES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const PITCH_CLASSES = PITCH_CLASS_NAMES;
 /** Map a pitch class (0-11) to a MIDI note in a low octave, matching the device's acid range. */
 const rootNote = (pitchClass: number) => 24 + pitchClass;
 
 interface Props {
   pattern: Pattern;
   onApply(next: Pattern): void;
+  scale: Scale | null;
 }
 
-export function Generate({ pattern, onApply }: Props) {
+export function Generate({ pattern, onApply, scale }: Props) {
   const [root, setRoot] = useState(9); // A
   const [octaves, setOctaves] = useState<1 | 2 | 3>(1);
   const [noteDensity, setNoteDensity] = useState(0.8);
   const [accentProb, setAccentProb] = useState(0.3);
   const [slideProb, setSlideProb] = useState(0.3);
 
-  const opts = (): GenerateOptions => ({ noteDensity, accentProb, slideProb, octaves, root: rootNote(root) });
+  // When a scale is active it drives the root and constrains pitches.
+  const effectiveRoot = scale ? scale.root : root;
+  const opts = (): GenerateOptions => ({
+    noteDensity,
+    accentProb,
+    slideProb,
+    octaves,
+    root: rootNote(effectiveRoot),
+    scale,
+  });
 
   return (
     <section className="generate" aria-label="Generate">
@@ -48,8 +60,13 @@ export function Generate({ pattern, onApply }: Props) {
         </label>
 
         <label className="gen-field">
-          <span>Root</span>
-          <select value={root} onChange={(e) => setRoot(Number(e.target.value))}>
+          <span>Root{scale ? " (scale)" : ""}</span>
+          <select
+            value={effectiveRoot}
+            onChange={(e) => setRoot(Number(e.target.value))}
+            disabled={scale !== null}
+            title={scale ? "Driven by the active scale" : undefined}
+          >
             {PITCH_CLASSES.map((name, i) => (
               <option key={i} value={i}>
                 {name}

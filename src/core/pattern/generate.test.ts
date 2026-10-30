@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { randomPattern, mutate, type GenerateOptions } from "./generate";
 import { emptyPattern, PLAYABLE_MAX, PLAYABLE_MIN } from "./model";
 import type { Pattern } from "./model";
+import { isInScale, type Scale } from "../music/scales";
 
 // Deterministic PRNG (mulberry32) so generated output is reproducible in tests.
 function seeded(seed: number): () => number {
@@ -82,6 +83,13 @@ describe("randomPattern", () => {
     const a = randomPattern(base(), opts(), seeded(42));
     const b = randomPattern(base(), opts(), seeded(42));
     expect(a).toEqual(b);
+  });
+
+  it("restricts pitches to the scale when one is given", () => {
+    const scale: Scale = { root: 10, name: "naturalMinor" }; // A# minor
+    // root anchor MIDI note shares the scale's pitch class (A# = 46)
+    const p = randomPattern(base(), opts({ noteDensity: 1, root: 46, octaves: 3, scale }), seeded(21));
+    expect(p.steps.every((s) => isInScale(s.note, scale))).toBe(true);
   });
 
   it("favors the root and its octaves (root-centered character)", () => {

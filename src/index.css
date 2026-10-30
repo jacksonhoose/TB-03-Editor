@@ -485,6 +485,53 @@ button {
   padding: 0 0.2rem;
 }
 
+/* ---------- scale bar ---------- */
+
+.scale-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.scale-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--plate);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  padding: 0.4rem 0.8rem;
+  letter-spacing: 0.08em;
+  font-size: 0.82rem;
+  color: var(--silver);
+}
+
+.scale-toggle.lit .led-dot {
+  background: radial-gradient(circle at 35% 30%, var(--led-hi), var(--led) 75%);
+  box-shadow: 0 0 6px 1px var(--led-glow);
+}
+
+.scale-bar select {
+  font: inherit;
+  background: var(--plate);
+  color: var(--silver);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.82rem;
+}
+
+.scale-hint {
+  font-size: 0.72rem;
+  color: var(--silver-dim);
+}
+
+.key.out-of-scale {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
 /* ---------- generate panel ---------- */
 
 .generate {

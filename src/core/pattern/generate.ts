@@ -1,4 +1,5 @@
 import { PLAYABLE_MAX, PLAYABLE_MIN, type Pattern, type Step } from "./model";
+import { isInScale, type Scale } from "../music/scales";
 
 /** A random source returning a float in [0, 1). The UI passes Math.random; tests pass a seeded PRNG. */
 export type Rng = () => number;
@@ -14,6 +15,8 @@ export interface GenerateOptions {
   octaves: 1 | 2 | 3;
   /** Anchor MIDI note — the low end of the pitch pool, weighted most heavily. */
   root: number;
+  /** When set, pitches are restricted to this scale's degrees. */
+  scale?: Scale | null;
 }
 
 const OCTAVE_WEIGHT = 4; // the root and its octaves are this many times more likely than other semitones
@@ -26,17 +29,21 @@ const OCTAVE_WEIGHT = 4; // the root and its octaves are this many times more li
  */
 function pickPitch(opts: GenerateOptions, rng: Rng): number {
   const span = opts.octaves * 12;
+  // Candidate offsets, restricted to the scale's degrees when a scale is set.
+  const offsets: number[] = [];
   const weights: number[] = [];
   let total = 0;
   for (let offset = 0; offset <= span; offset++) {
+    if (opts.scale && !isInScale(opts.root + offset, opts.scale)) continue;
     const w = offset % 12 === 0 ? OCTAVE_WEIGHT : 1;
     total += w;
+    offsets.push(offset);
     weights.push(total);
   }
   const r = rng() * total;
-  let offset = weights.findIndex((cum) => r < cum);
-  if (offset < 0) offset = span;
-  const note = opts.root + offset;
+  let i = weights.findIndex((cum) => r < cum);
+  if (i < 0) i = offsets.length - 1;
+  const note = opts.root + offsets[i];
   return Math.min(PLAYABLE_MAX, Math.max(PLAYABLE_MIN, note));
 }
 

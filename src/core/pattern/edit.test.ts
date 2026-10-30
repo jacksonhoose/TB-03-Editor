@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyPattern } from "./model";
-import { clear, cycleGate, reverse, rotate, setEndStep, transpose, updateStep } from "./edit";
+import { clear, cycleGate, quantizeToScale, reverse, rotate, setEndStep, transpose, updateStep } from "./edit";
+import { isInScale, type Scale } from "../music/scales";
 
 function withNotes(notes: number[]): ReturnType<typeof emptyPattern> {
   const p = emptyPattern();
@@ -59,5 +60,15 @@ describe("pattern edits", () => {
   it("setEndStep clamps to 0..15", () => {
     expect(setEndStep(emptyPattern(), 20).endStep).toBe(15);
     expect(setEndStep(emptyPattern(), -3).endStep).toBe(0);
+  });
+
+  it("quantizeToScale snaps every note into the scale, preserving length/triplet and idempotent", () => {
+    const scale: Scale = { root: 0, name: "major" };
+    const p = { ...withNotes([61, 66, 70, 72]), triplet: true };
+    const q = quantizeToScale(p, scale);
+    expect(q.steps.every((s) => isInScale(s.note, scale))).toBe(true);
+    expect(q.triplet).toBe(true);
+    expect(q.endStep).toBe(p.endStep);
+    expect(quantizeToScale(q, scale)).toEqual(q); // idempotent
   });
 });

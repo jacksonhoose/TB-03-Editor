@@ -1,4 +1,5 @@
 import { PLAYABLE_MAX, PLAYABLE_MIN, STEP_COUNT, type Pattern, type Step, type StepState } from "./model";
+import { snapToScale, type Scale } from "../music/scales";
 
 /** Pure pattern edits. Every function returns a new Pattern. */
 
@@ -57,4 +58,9 @@ export function setTriplet(pattern: Pattern, triplet: boolean): Pattern {
 
 export function clonePattern(pattern: Pattern): Pattern {
   return { ...pattern, steps: pattern.steps.map((s) => ({ ...s })) };
+}
+
+/** Snap every step's pitch to the nearest note in the given scale. */
+export function quantizeToScale(pattern: Pattern, scale: Scale): Pattern {
+  return { ...pattern, steps: pattern.steps.map((s) => ({ ...s, note: snapToScale(s.note, scale) })) };
 }

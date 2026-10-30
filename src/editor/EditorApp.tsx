@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PLAYABLE_MAX, PLAYABLE_MIN, type Pattern, type Step } from "../core/pattern/model";
-import { clonePattern, cycleGate, updateStep } from "../core/pattern/edit";
+import { clonePattern, cycleGate, quantizeToScale, updateStep } from "../core/pattern/edit";
+import type { Scale } from "../core/music/scales";
 import {
   apply as applyHistory,
   commitGesture,
@@ -20,12 +21,14 @@ import { Grid } from "./Grid";
 import { Keyboard } from "./Keyboard";
 import { Tools } from "./Tools";
 import { Generate } from "./Generate";
+import { ScaleBar, type ScaleLens } from "./ScaleBar";
 
 // Module-scope so the engine can read live values with no React dependency, and
 // so the working pattern + undo history survive leaving and re-entering the Edit
 // view (the component remounts, but these persist).
 const live = { pattern: demoPattern(), bpm: 130, channel: 2 };
 let liveHistory: History<Pattern> = freshHistory(live.pattern);
+let liveScale: ScaleLens = { enabled: false, root: 10, name: "naturalMinor" }; // default A# minor, off
 
 const engine = new PreviewEngine({
   send: (data, at) => midiStore.send(data, at),
@@ -45,12 +48,15 @@ export function EditorApp() {
   const [playing, setPlaying] = useState(false);
   const [playhead, setPlayhead] = useState<number | null>(null);
   const [selected, setSelected] = useState(0);
+  const [scaleLens, setScaleLens] = useState<ScaleLens>(() => liveScale);
   const presentRef = useRef(history.present);
   const gestureBase = useRef<Pattern | null>(null);
   const clipboard = useRef<Pattern | null>(null);
 
   const pattern = history.present;
   const channel = midi.detectedChannel ?? 2;
+  const pickedScale: Scale = { root: scaleLens.root, name: scaleLens.name };
+  const activeScale: Scale | null = scaleLens.enabled ? pickedScale : null;
 
   // Mirror React state out to the module singletons the engine reads, and keep
   // presentRef current for gesture capture (both updated after commit).
@@ -59,8 +65,9 @@ export function EditorApp() {
     live.bpm = bpm;
     live.channel = channel;
     liveHistory = history;
+    liveScale = scaleLens;
     presentRef.current = pattern;
-  }, [history, pattern, bpm, channel]);
+  }, [history, pattern, bpm, channel, scaleLens]);
 
   // Library hand-off: loading a pattern is a hard history boundary (you can't
   // undo back into the previously-edited pattern), which keeps editing identity
@@ -176,6 +183,11 @@ export function EditorApp() {
     [selected, pattern.endStep],
   );
 
+  const quantize = useCallback(
+    () => apply(quantizeToScale(pattern, { root: scaleLens.root, name: scaleLens.name })),
+    [apply, pattern, scaleLens.root, scaleLens.name],
+  );
+
   return (
     <div className="editor">
       <div className="editor-id">
@@ -218,8 +230,10 @@ export function EditorApp() {
         onGestureStart={beginGesture}
         onGesturePreview={previewStep}
         onGestureEnd={endGesture}
+        scale={activeScale}
       />
-      <Keyboard onKey={setNoteFromKeyboard} />
+      <Keyboard onKey={setNoteFromKeyboard} scale={activeScale} />
+      <ScaleBar value={scaleLens} onChange={setScaleLens} onQuantize={quantize} />
       <Tools
         pattern={pattern}
         canUndo={history.past.length > 0}
@@ -230,7 +244,7 @@ export function EditorApp() {
         onCopy={() => (clipboard.current = clonePattern(pattern))}
         onPaste={() => clipboard.current && apply(clonePattern(clipboard.current))}
       />
-      <Generate pattern={pattern} onApply={apply} />
+      <Generate pattern={pattern} onApply={apply} scale={activeScale} />
       {midi.error && <p className="error">{midi.error}</p>}
     </div>
   );
