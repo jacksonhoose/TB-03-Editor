@@ -19,6 +19,7 @@ import { Transport } from "./Transport";
 import { Grid } from "./Grid";
 import { Keyboard } from "./Keyboard";
 import { Tools } from "./Tools";
+import { Generate } from "./Generate";
 
 // Module-scope so the engine can read live values with no React dependency, and
 // so the working pattern + undo history survive leaving and re-entering the Edit
@@ -229,6 +230,7 @@ export function EditorApp() {
         onCopy={() => (clipboard.current = clonePattern(pattern))}
         onPaste={() => clipboard.current && apply(clonePattern(clipboard.current))}
       />
+      <Generate pattern={pattern} onApply={apply} />
       {midi.error && <p className="error">{midi.error}</p>}
     </div>
   );

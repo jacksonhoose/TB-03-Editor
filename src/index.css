@@ -485,6 +485,98 @@ button {
   padding: 0 0.2rem;
 }
 
+/* ---------- generate panel ---------- */
+
+.generate {
+  display: flex;
+  gap: 1.25rem;
+  /* Bottom-align so the buttons share a baseline with the control inputs
+     (whose labels sit above them). */
+  align-items: flex-end;
+  flex-wrap: wrap;
+  padding-top: 1rem;
+  border-top: 1px solid var(--edge);
+}
+
+.generate-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.gen-btn {
+  background: linear-gradient(180deg, var(--plate-hi), var(--plate));
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  padding: 0.5rem 1.1rem;
+  color: var(--silver);
+  letter-spacing: 0.06em;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.4);
+}
+
+.gen-btn:hover {
+  border-color: var(--led);
+  color: var(--led-hi);
+}
+
+.gen-btn:active {
+  transform: translateY(1px);
+}
+
+.generate-controls {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.gen-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  color: var(--silver-dim);
+}
+
+.gen-pct {
+  color: var(--led);
+}
+
+.gen-field input[type="range"] {
+  width: 7rem;
+  accent-color: var(--led);
+}
+
+.octave-toggle {
+  display: flex;
+  gap: 2px;
+}
+
+.octave-toggle button {
+  width: 1.9rem;
+  padding: 0.3rem 0;
+  background: var(--plate);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  color: var(--silver-dim);
+  font-size: 0.8rem;
+}
+
+.octave-toggle button.on {
+  color: #2a0d00;
+  background: radial-gradient(circle at 35% 30%, var(--led-hi), var(--led) 80%);
+  border-color: var(--led);
+}
+
+.gen-field select {
+  font: inherit;
+  background: var(--plate);
+  color: var(--silver);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  padding: 0.3rem 0.5rem;
+}
+
 /* ---------- editor identity row ---------- */
 
 .editor-id {
