@@ -110,6 +110,10 @@ export const midiStore = {
     }
   },
 
+  clearQueue(): void {
+    engine.clearQueue();
+  },
+
   clearLog(): void {
     log = [];
     for (const l of logListeners) l();

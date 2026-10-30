@@ -72,6 +72,16 @@ export class MidiEngine {
     this.emit({ direction: "out", timestamp: atMs ?? performance.now(), data });
   }
 
+  /** Drop queued future-timestamped output. Not implemented on all platforms. */
+  clearQueue(): void {
+    const output = this.output as (MIDIOutput & { clear?: () => void }) | null;
+    try {
+      output?.clear?.();
+    } catch {
+      // Unsupported — the caller's safety flush covers it.
+    }
+  }
+
   onMessage(listener: Listener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);

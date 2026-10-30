@@ -4,6 +4,8 @@ import { patternToEvents } from "./events";
 export interface PreviewDeps {
   /** Send raw MIDI bytes, optionally at a scheduled high-res timestamp. */
   send(data: Uint8Array, atMs?: number): void;
+  /** Drop queued future-timestamped output, where the platform supports it. */
+  clearQueue?(): void;
   now(): number;
   getPattern(): Pattern;
   getBpm(): number;
@@ -18,19 +20,28 @@ interface Pass {
   endStep: number;
 }
 
+interface Scheduled {
+  at: number;
+  data: Uint8Array;
+}
+
 const TICK_MS = 25;
 const HORIZON_MS = 150;
-const START_DELAY_MS = 80;
+/** Just enough headroom that the first pass's timestamps are never in the past. */
+export const START_DELAY_MS = 10;
 
 /**
  * Loops the current pattern over MIDI using lookahead scheduling: a coarse
- * timer wakes every TICK_MS and schedules whole passes of the loop up to
- * HORIZON_MS ahead, with exact per-event timestamps handled by Web MIDI.
- * Pattern/tempo/channel edits are picked up at the next pass boundary.
+ * timer wakes every TICK_MS and dispatches only the events due within
+ * HORIZON_MS, so stopping never leaves more than a horizon's worth of notes
+ * in the platform queue. Pattern/tempo/channel edits are picked up at the
+ * next pass boundary.
  */
 export class PreviewEngine {
   private timer: ReturnType<typeof setInterval> | null = null;
+  private stopFlush: ReturnType<typeof setTimeout> | null = null;
   private nextPassStart = 0;
+  private pending: Scheduled[] = [];
   private passes: Pass[] = [];
   private notesUsed = new Set<number>();
   private lastChannel = 1;
@@ -46,7 +57,12 @@ export class PreviewEngine {
 
   start(): void {
     if (this.timer) return;
+    if (this.stopFlush) {
+      clearTimeout(this.stopFlush);
+      this.stopFlush = null;
+    }
     this.nextPassStart = this.deps.now() + START_DELAY_MS;
+    this.pending = [];
     this.passes = [];
     this.timer = setInterval(() => this.tick(), TICK_MS);
     this.tick();
@@ -56,7 +72,15 @@ export class PreviewEngine {
     if (!this.timer) return;
     clearInterval(this.timer);
     this.timer = null;
+    this.pending = [];
+    this.deps.clearQueue?.();
     this.flushNotes();
+    // Anything dispatched just before stop may still fire within the horizon
+    // (platforms without clearQueue support); silence it once it has.
+    this.stopFlush = setTimeout(() => {
+      this.stopFlush = null;
+      this.flushNotes();
+    }, HORIZON_MS + 50);
   }
 
   /** Current playhead step, or null when stopped / between passes. */
@@ -68,33 +92,42 @@ export class PreviewEngine {
     return Math.min(Math.floor((now - pass.start) / pass.stepMs), pass.endStep);
   }
 
-  /** Schedules pending passes. Public so tests can drive time manually. */
+  /** Generates and dispatches due events. Public so tests can drive time manually. */
   tick(): void {
     const horizon = this.deps.now() + HORIZON_MS;
-    while (this.nextPassStart < horizon) {
-      const pattern = this.deps.getPattern();
-      const bpm = this.deps.getBpm();
-      const channel = this.deps.getChannel();
-      this.lastChannel = channel;
-      const { events, loopMs } = patternToEvents(pattern, bpm);
-      const ch = channel - 1;
-      for (const e of events) {
-        const at = this.nextPassStart + e.time;
-        if (e.type === "on") {
-          this.notesUsed.add(e.note);
-          this.deps.send(Uint8Array.from([0x90 | ch, e.note, e.velocity]), at);
-        } else {
-          this.deps.send(Uint8Array.from([0x80 | ch, e.note, 0]), at);
-        }
-      }
-      this.passes.push({
-        start: this.nextPassStart,
-        stepMs: loopMs / (pattern.endStep + 1),
-        loopMs,
-        endStep: pattern.endStep,
-      });
-      this.nextPassStart += loopMs;
+    while (this.nextPassStart < horizon) this.generatePass();
+    let dispatched = 0;
+    while (dispatched < this.pending.length && this.pending[dispatched].at < horizon) {
+      const e = this.pending[dispatched++];
+      if ((e.data[0] & 0xf0) === 0x90) this.notesUsed.add(e.data[1]);
+      this.deps.send(e.data, e.at);
     }
+    if (dispatched) this.pending = this.pending.slice(dispatched);
+  }
+
+  private generatePass(): void {
+    const pattern = this.deps.getPattern();
+    const channel = this.deps.getChannel();
+    this.lastChannel = channel;
+    const { events, loopMs } = patternToEvents(pattern, this.deps.getBpm());
+    const ch = channel - 1;
+    for (const e of events) {
+      this.pending.push({
+        at: this.nextPassStart + e.time,
+        data:
+          e.type === "on"
+            ? Uint8Array.from([0x90 | ch, e.note, e.velocity])
+            : Uint8Array.from([0x80 | ch, e.note, 0]),
+      });
+    }
+    this.pending.sort((a, b) => a.at - b.at);
+    this.passes.push({
+      start: this.nextPassStart,
+      stepMs: loopMs / (pattern.endStep + 1),
+      loopMs,
+      endStep: pattern.endStep,
+    });
+    this.nextPassStart += loopMs;
   }
 
   private flushNotes(): void {
@@ -102,7 +135,6 @@ export class PreviewEngine {
     for (const note of this.notesUsed) {
       this.deps.send(Uint8Array.from([0x80 | ch, note, 0]));
     }
-    this.notesUsed.clear();
     this.deps.send(Uint8Array.from([0xb0 | ch, 123, 0]));
   }
 }

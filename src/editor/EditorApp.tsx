@@ -24,6 +24,7 @@ const live = { pattern: parsePatternPrm(factoryPattern), bpm: 130, channel: 2 };
 
 const engine = new PreviewEngine({
   send: (data, at) => midiStore.send(data, at),
+  clearQueue: () => midiStore.clearQueue(),
   now: () => performance.now(),
   getPattern: () => live.pattern,
   getBpm: () => live.bpm,
