@@ -18,7 +18,7 @@ interface Props {
 }
 
 const DRAG_PX_PER_SEMITONE = 7;
-const GATE_GLYPH = { note: "■", tie: "▬", rest: "·" } as const;
+const GATE_GLYPH = { note: "●", tie: "▬", rest: "·" } as const;
 
 export function Grid(props: Props) {
   const { pattern, playhead, selected } = props;
@@ -73,6 +73,11 @@ export function Grid(props: Props) {
           </button>
         ))}
       </Lane>
+
+      <p className="grid-legend">
+        Gate (click to cycle): <span className="gate-key note">●</span> note
+        <span className="gate-key tie">▬</span> tie <span className="gate-key rest">·</span> rest
+      </p>
     </section>
   );
 }

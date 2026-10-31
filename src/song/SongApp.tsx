@@ -67,7 +67,11 @@ export function SongApp() {
     if (!song && sets.length > 0) setSong(freshSong(sets[0].id));
   }, [song, sets]);
 
-  const selectedSet = song ? sets.find((s) => s.id === song.setId) ?? null : null;
+  // The picker lists only real sets, but resolve from snapshots too so a song
+  // saved against an older source still plays.
+  const selectedSet = song
+    ? [...sets, ...library.snapshots].find((s) => s.id === song.setId) ?? null
+    : null;
 
   useEffect(() => {
     if (!song) return;
@@ -236,33 +240,29 @@ export function SongApp() {
             </button>
           </div>
         </div>
-        {!midi.outputId && <span className="song-hint">Connect MIDI to hear playback.</span>}
+        {!midi.outputId && <span className="song-hint">Connect MIDI (top right) to hear playback.</span>}
 
         <span className="song-device">
-          {library.deviceName ? (
-            confirmingWrite ? (
-              <span className="confirm-write">
-                Writes this set's patterns + track {song.track} to the device (snapshot taken first)
-                {hasNegativeTranspose ? " — note: negative transpose is unverified on hardware, check it after" : ""}.
-                <button className="small-action danger" disabled={!!library.busy} onClick={writeSong}>
-                  Write now
-                </button>
-                <button className="small-action" onClick={() => setConfirmingWrite(false)}>
-                  Cancel
-                </button>
-              </span>
-            ) : (
-              <button
-                className="small-action"
-                disabled={!!library.busy || !selectedSet}
-                onClick={() => setConfirmingWrite(true)}
-              >
-                Write to device…
+          {!library.deviceName ? (
+            <span className="song-hint">Connect the device folder (top right) to write this song.</span>
+          ) : confirmingWrite ? (
+            <span className="confirm-write">
+              Writes this set's patterns + track {song.track} to the device (backup taken first)
+              {hasNegativeTranspose ? " — note: negative transpose is unverified on hardware, check it after" : ""}.
+              <button className="small-action danger" disabled={!!library.busy} onClick={writeSong}>
+                Write now
               </button>
-            )
+              <button className="small-action" onClick={() => setConfirmingWrite(false)}>
+                Cancel
+              </button>
+            </span>
           ) : (
-            <button className="small-action" disabled={!!library.busy} onClick={() => libraryStore.connectDevice()}>
-              Connect device folder
+            <button
+              className="small-action"
+              disabled={!!library.busy || !selectedSet}
+              onClick={() => setConfirmingWrite(true)}
+            >
+              Write to device…
             </button>
           )}
         </span>

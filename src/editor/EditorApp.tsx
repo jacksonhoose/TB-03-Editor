@@ -211,8 +211,6 @@ export function EditorApp() {
         playing={playing}
         bpm={bpm}
         pattern={pattern}
-        channel={channel}
-        channelDetected={midi.detectedChannel !== null}
         onTogglePlay={togglePlay}
         onBpm={setBpm}
         onPattern={apply}

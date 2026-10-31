@@ -24,10 +24,11 @@ export function Tools({ pattern, canUndo, canRedo, onApply, onUndo, onRedo, onCo
       </div>
 
       <div className="tool-group" role="group" aria-label="Arrange">
-        <button onClick={() => onApply(rotate(pattern, -1))} title="Rotate steps left">
+        <span className="tool-name">shift</span>
+        <button onClick={() => onApply(rotate(pattern, -1))} title="Shift steps left" aria-label="Shift steps left">
           ⟲
         </button>
-        <button onClick={() => onApply(rotate(pattern, 1))} title="Rotate steps right">
+        <button onClick={() => onApply(rotate(pattern, 1))} title="Shift steps right" aria-label="Shift steps right">
           ⟳
         </button>
         <button onClick={() => onApply(reverse(pattern))}>Reverse</button>

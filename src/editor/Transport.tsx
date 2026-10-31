@@ -5,14 +5,12 @@ interface Props {
   playing: boolean;
   bpm: number;
   pattern: Pattern;
-  channel: number;
-  channelDetected: boolean;
   onTogglePlay(): void;
   onBpm(bpm: number): void;
   onPattern(next: Pattern): void;
 }
 
-export function Transport({ playing, bpm, pattern, channel, channelDetected, onTogglePlay, onBpm, onPattern }: Props) {
+export function Transport({ playing, bpm, pattern, onTogglePlay, onBpm, onPattern }: Props) {
   return (
     <section className="transport">
       <button
@@ -66,12 +64,6 @@ export function Transport({ playing, bpm, pattern, channel, channelDetected, onT
         <span className="led-dot" aria-hidden />
         Triplet
       </button>
-
-      <div className="channel-badge" title="MIDI channel (auto-detected from the device)">
-        <span className="display-label">Channel</span>
-        <output className="led-display seg7 small">{channel}</output>
-        <span className="detect-note">{channelDetected ? "from device" : "default"}</span>
-      </div>
     </section>
   );
 }
