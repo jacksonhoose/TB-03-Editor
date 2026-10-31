@@ -17,10 +17,16 @@ export interface WriteRitual {
   setName: string;
 }
 
+/** Keep at most this many device backups; older ones are pruned automatically. */
+export const SNAPSHOT_KEEP = 15;
+
 export interface LibraryState {
   loaded: boolean;
   patterns: LibraryPattern[];
+  /** User-made sets only. */
   sets: PatternSet[];
+  /** Automatic device backups (kind "snapshot"), newest first. */
+  snapshots: PatternSet[];
   deviceName: string | null;
   busy: string | null;
   notice: string | null;
@@ -33,6 +39,7 @@ let state: LibraryState = {
   loaded: false,
   patterns: [],
   sets: [],
+  snapshots: [],
   deviceName: null,
   busy: null,
   notice: null,
@@ -61,7 +68,19 @@ function sortedSets(sets: PatternSet[]): PatternSet[] {
 
 async function persistSet(set: PatternSet): Promise<void> {
   await dbPut("sets", set);
-  setState({ sets: sortedSets([...state.sets.filter((s) => s.id !== set.id), set]) });
+  if (set.kind === "snapshot") {
+    setState({ snapshots: sortedSets([...state.snapshots.filter((s) => s.id !== set.id), set]) });
+  } else {
+    setState({ sets: sortedSets([...state.sets.filter((s) => s.id !== set.id), set]) });
+  }
+}
+
+/** Drop the oldest backups beyond SNAPSHOT_KEEP (clutter control; backups are only ever restored recently). */
+async function pruneSnapshots(): Promise<void> {
+  const excess = state.snapshots.slice(SNAPSHOT_KEEP); // sorted newest-first
+  if (excess.length === 0) return;
+  await Promise.all(excess.map((s) => dbDelete("sets", s.id)));
+  setState({ snapshots: state.snapshots.slice(0, SNAPSHOT_KEEP) });
 }
 
 async function snapshotDevice(label: string): Promise<PatternSet> {
@@ -76,7 +95,38 @@ async function snapshotDevice(label: string): Promise<PatternSet> {
     tracks: contents.tracks,
   };
   await persistSet(snapshot);
+  await pruneSnapshots();
   return snapshot;
+}
+
+/** Shared device write: snapshot first, then write the source's slots (and, for
+ * a snapshot restore, its track files). Used by both set-write and restore. */
+async function writeSource(source: PatternSet, snapshotReason: string): Promise<void> {
+  if (deviceBusy || !backupDir) return;
+  deviceBusy = true;
+  setState({ busy: "Writing to device…", error: null, notice: null, writeRitual: null });
+  try {
+    // Safety: snapshot current device contents (durably committed) before the
+    // first byte is overwritten, so recovery is always possible.
+    await snapshotDevice(`Device backup — ${stamp()} (${snapshotReason})`);
+    const trackFiles =
+      source.kind === "snapshot" && source.tracks ? source.tracks.map((text, index) => ({ index, text })) : null;
+    const written = await writeSlots(backupDir, source.slots, trackFiles);
+    setState({ busy: null, writeRitual: { written, setName: source.name } });
+  } catch (e) {
+    if (e instanceof PartialWriteError) {
+      setState({
+        busy: null,
+        error:
+          `Write stopped partway: ${e.writtenLabels.join(", ") || "(none)"} were changed, then ${e.failedLabel} failed. ` +
+          `A backup from just before this write is saved — use "Restore from a backup" to recover.`,
+      });
+    } else {
+      setState({ busy: null, error: message(e) });
+    }
+  } finally {
+    deviceBusy = false;
+  }
 }
 
 let initializing: Promise<void> | null = null;
@@ -92,6 +142,7 @@ export const libraryStore = {
         // best-effort
       }
       await loadFromDb();
+      await pruneSnapshots(); // trim any backlog from before the cap existed
     })();
     return initializing;
   },
@@ -193,11 +244,11 @@ export const libraryStore = {
     try {
       backupDir = await resolveBackupDir(picked);
       // Safety decision: every connect starts with a full snapshot.
-      await snapshotDevice(`Device snapshot — ${stamp()} (connect)`);
+      await snapshotDevice(`Device backup — ${stamp()} (connect)`);
       setState({
         busy: null,
         deviceName: picked.name,
-        notice: "Device connected. A snapshot of its 96 patterns and 7 tracks was saved.",
+        notice: "Device connected. A backup of its 96 patterns and 7 tracks was saved.",
       });
     } catch (e) {
       backupDir = null;
@@ -217,8 +268,8 @@ export const libraryStore = {
     deviceBusy = true;
     setState({ busy: "Reading device…", error: null });
     try {
-      await snapshotDevice(`Device snapshot — ${stamp()}`);
-      setState({ busy: null, notice: "Snapshot saved." });
+      await snapshotDevice(`Device backup — ${stamp()}`);
+      setState({ busy: null, notice: "Backup saved." });
     } catch (e) {
       setState({ busy: null, error: message(e) });
     } finally {
@@ -227,49 +278,32 @@ export const libraryStore = {
   },
 
   async writeSetToDevice(setId: string): Promise<void> {
-    if (deviceBusy) return;
     const set = state.sets.find((s) => s.id === setId);
-    if (!set || !backupDir) return;
-    deviceBusy = true;
-    setState({ busy: "Writing to device…", error: null, notice: null, writeRitual: null });
-    try {
-      // Safety: snapshot current device contents before any write, and confirm
-      // it's durably committed (dbPut resolves on transaction complete) BEFORE
-      // the first byte is overwritten — so recovery is always possible.
-      await snapshotDevice(`Device snapshot — ${stamp()} (before “${set.name}”)`);
-      // Restoring a snapshot also rewrites the 7 track files (a true restore);
-      // a plain set leaves tracks alone.
-      const trackFiles =
-        set.kind === "snapshot" && set.tracks ? set.tracks.map((text, index) => ({ index, text })) : null;
-      const written = await writeSlots(backupDir, set.slots, trackFiles);
-      setState({ busy: null, writeRitual: { written, setName: set.name } });
-    } catch (e) {
-      if (e instanceof PartialWriteError) {
-        setState({
-          busy: null,
-          error:
-            `Write stopped partway: slots ${e.writtenLabels.join(", ") || "(none)"} were changed, then ${e.failedLabel} failed. ` +
-            `The device memory is now mixed. A snapshot from just before this write is saved in your library — ` +
-            `restore it (write it back, then eject + [TAP]) to recover.`,
-        });
-      } else {
-        setState({ busy: null, error: message(e) });
-      }
-    } finally {
-      deviceBusy = false;
-    }
+    if (set) await writeSource(set, `before “${set.name}”`);
+  },
+
+  /** Write a device backup's full contents (patterns + tracks) back to the device. */
+  async restoreSnapshot(snapshotId: string): Promise<void> {
+    const snap = state.snapshots.find((s) => s.id === snapshotId);
+    if (snap) await writeSource(snap, `before restoring “${snap.name}”`);
+  },
+
+  async clearSnapshots(): Promise<void> {
+    const ids = state.snapshots.map((s) => s.id);
+    await Promise.all(ids.map((id) => dbDelete("sets", id)));
+    setState({ snapshots: [] });
   },
 
   /** Write a song: the set's patterns plus one track file, so the arrangement
    * is self-contained on the device. trackIndex is 0-based (track 1 = 0). */
   async writeSongToDevice(setId: string, trackIndex: number, trackText: string, songName: string): Promise<void> {
     if (deviceBusy) return;
-    const set = state.sets.find((s) => s.id === setId);
+    const set = [...state.sets, ...state.snapshots].find((s) => s.id === setId);
     if (!set || !backupDir) return;
     deviceBusy = true;
     setState({ busy: "Writing to device…", error: null, notice: null, writeRitual: null });
     try {
-      await snapshotDevice(`Device snapshot — ${stamp()} (before song “${songName}”)`);
+      await snapshotDevice(`Device backup — ${stamp()} (before song “${songName}”)`);
       const written = await writeSlots(backupDir, set.slots, [{ index: trackIndex, text: trackText }]);
       setState({ busy: null, writeRitual: { written, setName: `${songName} (track ${trackIndex + 1})` } });
     } catch (e) {
@@ -295,11 +329,16 @@ export const libraryStore = {
 
 async function loadFromDb(): Promise<void> {
   try {
-    const [patterns, sets] = await Promise.all([
+    const [patterns, stored] = await Promise.all([
       dbGetAll<LibraryPattern>("patterns"),
       dbGetAll<PatternSet>("sets"),
     ]);
-    setState({ loaded: true, patterns: sortedPatterns(patterns), sets: sortedSets(sets) });
+    setState({
+      loaded: true,
+      patterns: sortedPatterns(patterns),
+      sets: sortedSets(stored.filter((s) => s.kind !== "snapshot")),
+      snapshots: sortedSets(stored.filter((s) => s.kind === "snapshot")),
+    });
   } catch (e) {
     setState({ loaded: true, error: message(e) });
   }
