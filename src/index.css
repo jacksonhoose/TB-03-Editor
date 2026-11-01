@@ -757,8 +757,29 @@ button {
   box-shadow: 0 0 8px 0 var(--led-glow);
 }
 
+.bar-row.dragging {
+  opacity: 0.4;
+}
+
+.bar-row.drag-over {
+  border-top-color: var(--led-hi);
+  box-shadow: inset 0 2px 0 var(--led-hi);
+}
+
+.bar-grip {
+  cursor: grab;
+  color: var(--silver-dim);
+  font-size: 0.9rem;
+  line-height: 1;
+  user-select: none;
+}
+
+.bar-grip:active {
+  cursor: grabbing;
+}
+
 .bar-num {
-  width: 2rem;
+  width: 1.6rem;
   font-size: 0.78rem;
   color: var(--silver-dim);
   text-align: right;
@@ -1211,16 +1232,37 @@ button {
   flex-wrap: wrap;
 }
 
-.set-name {
-  color: var(--silver);
-  font-size: 0.92rem;
-  text-align: left;
-  flex: 1;
-  min-width: 10rem;
+.set-toggle {
+  flex: none;
+  width: 1.3rem;
+  color: var(--silver-dim);
+  font-size: 0.8rem;
 }
 
-.set-name:hover {
+.set-toggle:hover {
   color: var(--led-hi);
+}
+
+.set-name-input {
+  flex: 1;
+  min-width: 8rem;
+  font: inherit;
+  font-size: 0.92rem;
+  color: var(--silver);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 0.2rem 0.4rem;
+}
+
+.set-name-input:hover {
+  border-color: var(--edge);
+}
+
+.set-name-input:focus {
+  outline: none;
+  border-color: var(--led);
+  background: var(--plate);
 }
 
 .confirm-write {

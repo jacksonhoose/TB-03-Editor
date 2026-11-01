@@ -267,14 +267,34 @@ function SetRow({
   busy: boolean;
 }) {
   const [confirmingWrite, setConfirmingWrite] = useState(false);
+  const [name, setName] = useState(set.name);
   const filled = set.slots.filter(Boolean).length;
+
+  const commitName = () => {
+    const next = name.trim() || "New set";
+    if (next !== name) setName(next);
+    if (next !== set.name) libraryStore.renameSet(set.id, next);
+  };
 
   return (
     <li className={`set-row ${placing ? "placing" : ""}`}>
       <header className="set-header">
-        <button className="set-name" onClick={onToggle} aria-expanded={open || placing}>
-          ▦ {set.name}
+        <button
+          className="set-toggle"
+          onClick={onToggle}
+          aria-expanded={open || placing}
+          aria-label={open || placing ? "Collapse slots" : "Expand slots"}
+        >
+          {open || placing ? "▾" : "▸"}
         </button>
+        <input
+          className="set-name-input"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={commitName}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          aria-label="Set name"
+        />
         <span className="pattern-meta">{filled}/96</span>
         {deviceConnected &&
           (confirmingWrite ? (

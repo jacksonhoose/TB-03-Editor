@@ -52,6 +52,8 @@ export function SongApp() {
   const [playing, setPlaying] = useState(false);
   const [currentBar, setCurrentBar] = useState<number | null>(null);
   const [confirmingWrite, setConfirmingWrite] = useState(false);
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
 
   const channel = midi.detectedChannel ?? 2;
   const sets = library.sets;
@@ -106,6 +108,14 @@ export function SongApp() {
 
   const setBar = (i: number, change: Partial<BarEntry>) =>
     patch({ bars: song!.bars.map((b, j) => (j === i ? { ...b, ...change } : b)) });
+
+  const moveBar = (from: number, to: number) => {
+    if (from === to) return;
+    const bars = [...song!.bars];
+    const [moved] = bars.splice(from, 1);
+    bars.splice(to, 0, moved);
+    patch({ bars });
+  };
 
   const save = () => {
     if (!song) return;
@@ -279,13 +289,41 @@ export function SongApp() {
           <button className="small-action" onClick={() => patch({ bars: [...song.bars, newBar()] })}>
             Add bar
           </button>
-          <span className="song-hint">each bar plays its pattern once; −/+ transposes that bar in semitones</span>
+          <span className="song-hint">drag ⠿ to reorder · each bar plays once · −/+ transposes it in semitones</span>
         </div>
         <ol className="bars">
           {song.bars.map((bar, i) => {
             const slotFilled = selectedSet?.slots[base + bar.pattern] != null;
             return (
-              <li key={i} className={`bar-row ${i === currentBar ? "playing" : ""}`}>
+              <li
+                key={i}
+                className={`bar-row ${i === currentBar ? "playing" : ""} ${dragFrom === i ? "dragging" : ""} ${
+                  dragOver === i && dragFrom !== null && dragFrom !== i ? "drag-over" : ""
+                }`}
+                draggable
+                onDragStart={(e) => {
+                  setDragFrom(i);
+                  e.dataTransfer.effectAllowed = "move";
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                  if (dragOver !== i) setDragOver(i);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragFrom !== null) moveBar(dragFrom, i);
+                  setDragFrom(null);
+                  setDragOver(null);
+                }}
+                onDragEnd={() => {
+                  setDragFrom(null);
+                  setDragOver(null);
+                }}
+              >
+                <span className="bar-grip" aria-hidden title="Drag to reorder">
+                  ⠿
+                </span>
                 <span className="bar-num">{i + 1}</span>
                 <select
                   className={slotFilled ? "" : "empty-slot"}
