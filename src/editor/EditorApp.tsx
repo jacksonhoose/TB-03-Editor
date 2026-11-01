@@ -232,17 +232,19 @@ export function EditorApp() {
       />
       <Keyboard onKey={setNoteFromKeyboard} scale={activeScale} />
       <ScaleBar value={scaleLens} onChange={setScaleLens} onQuantize={quantize} />
-      <Tools
-        pattern={pattern}
-        canUndo={history.past.length > 0}
-        canRedo={history.future.length > 0}
-        onApply={apply}
-        onUndo={undo}
-        onRedo={redo}
-        onCopy={() => (clipboard.current = clonePattern(pattern))}
-        onPaste={() => clipboard.current && apply(clonePattern(clipboard.current))}
-      />
-      <Generate pattern={pattern} onApply={apply} scale={activeScale} />
+      <div className="operations-panel">
+        <Tools
+          pattern={pattern}
+          canUndo={history.past.length > 0}
+          canRedo={history.future.length > 0}
+          onApply={apply}
+          onUndo={undo}
+          onRedo={redo}
+          onCopy={() => (clipboard.current = clonePattern(pattern))}
+          onPaste={() => clipboard.current && apply(clonePattern(clipboard.current))}
+        />
+        <Generate pattern={pattern} onApply={apply} scale={activeScale} />
+      </div>
       {midi.error && <p className="error">{midi.error}</p>}
     </div>
   );

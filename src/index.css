@@ -897,6 +897,18 @@ button {
 
 /* ---------- generate panel ---------- */
 
+/* Groups the pattern operations (tools + generate) into one contained panel,
+   distinct from the open sequencer surface above. */
+.operations-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 1rem 1.1rem;
+}
+
 .generate {
   display: flex;
   gap: 1.25rem;
@@ -904,8 +916,6 @@ button {
      (whose labels sit above them). */
   align-items: flex-end;
   flex-wrap: wrap;
-  padding-top: 1rem;
-  border-top: 1px solid var(--edge);
 }
 
 .generate-actions {
