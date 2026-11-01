@@ -681,6 +681,19 @@ button {
   padding: 2rem 0.5rem;
 }
 
+/* Groups the source + transport controls into one contained "setup" panel,
+   matched in width to the bars tray below it. */
+.song-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 32rem;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 1rem 1.1rem;
+}
+
 .song-head {
   display: flex;
   align-items: center;
@@ -702,8 +715,16 @@ button {
 .song-source {
   display: flex;
   align-items: flex-end;
-  gap: 1rem;
+  gap: 0.25rem 1rem;
   flex-wrap: wrap;
+}
+
+/* Hints sit on their own caption line under the controls (controls have labels
+   on top, so an inline hint can't share their baseline). */
+.song-source .song-hint,
+.song-transport .song-hint,
+.song-transport .song-device {
+  flex-basis: 100%;
 }
 
 .song-hint {
@@ -735,21 +756,33 @@ button {
 .bars {
   list-style: none;
   margin: 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
   max-width: 32rem;
+  /* Recessed tray that groups the bars. */
+  padding: 0.6rem;
+  background: var(--housing);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+.bars:empty::after {
+  content: "No bars yet — Add bar to start arranging.";
+  color: var(--silver-dim);
+  font-size: 0.8rem;
+  padding: 0.4rem 0.2rem;
 }
 
 .bar-row {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  padding: 0.3rem 0.5rem;
+  padding: 0.35rem 0.55rem;
   border: 1px solid var(--edge);
   border-radius: 4px;
-  background: var(--panel);
+  background: var(--plate);
 }
 
 .bar-row.playing {

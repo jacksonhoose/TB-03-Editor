@@ -208,6 +208,7 @@ export function SongApp() {
         </button>
       </section>
 
+      <div className="song-panel">
       <section className="song-source">
         <label className="gen-field">
           <span>Set</span>
@@ -277,6 +278,7 @@ export function SongApp() {
           )}
         </span>
       </section>
+      </div>
 
       {library.busy && <p className="busy">{library.busy}</p>}
       {library.notice && <p className="notice">{library.notice}</p>}
