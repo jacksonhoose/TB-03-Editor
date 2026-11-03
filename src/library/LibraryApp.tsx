@@ -11,12 +11,22 @@ export function LibraryApp() {
   const library = useLibrary();
   const [selectedPatternId, setSelectedPatternId] = useState<string | null>(null);
   const [openSetId, setOpenSetId] = useState<string | null>(null);
+  const [activeTags, setActiveTags] = useState<string[]>([]);
 
   useEffect(() => {
     libraryStore.init();
   }, []);
 
   const selectedPattern = library.patterns.find((p) => p.id === selectedPatternId) ?? null;
+
+  const allTags = [...new Set(library.patterns.flatMap((p) => p.tags))].sort((a, b) => a.localeCompare(b));
+  const toggleTag = (t: string) =>
+    setActiveTags((ts) => (ts.includes(t) ? ts.filter((x) => x !== t) : [...ts, t]));
+  // OR filter: a pattern matches if it carries any of the active tags.
+  const visiblePatterns =
+    activeTags.length === 0
+      ? library.patterns
+      : library.patterns.filter((p) => p.tags.some((t) => activeTags.includes(t)));
 
   // Esc cancels placing.
   useEffect(() => {
@@ -56,21 +66,47 @@ export function LibraryApp() {
         <section className="patterns-pane">
           <header className="pane-header">
             <h2>Patterns</h2>
-            <span className="hint">Load opens a pattern in the editor · click a row to place it into a set</span>
+            <span className="hint">
+              {activeTags.length > 0
+                ? `${visiblePatterns.length} of ${library.patterns.length} shown`
+                : "Load opens a pattern in the editor · click a row to place it into a set"}
+            </span>
           </header>
-          {library.patterns.length === 0 && (
-            <p className="library-empty">Nothing saved yet. Edit a pattern and press Save.</p>
+          {allTags.length > 0 && (
+            <div className="tag-filter" aria-label="Filter by tag">
+              {allTags.map((t) => (
+                <button
+                  key={t}
+                  className={`tag-chip ${activeTags.includes(t) ? "active" : ""}`}
+                  onClick={() => toggleTag(t)}
+                  aria-pressed={activeTags.includes(t)}
+                >
+                  {t}
+                </button>
+              ))}
+              {activeTags.length > 0 && (
+                <button className="tag-clear" onClick={() => setActiveTags([])}>
+                  clear
+                </button>
+              )}
+            </div>
           )}
-          <ul className="pattern-list">
-            {library.patterns.map((p) => (
-              <PatternRow
-                key={p.id}
-                entry={p}
-                selected={p.id === selectedPatternId}
-                onSelect={() => setSelectedPatternId(p.id === selectedPatternId ? null : p.id)}
-              />
-            ))}
-          </ul>
+          {library.patterns.length === 0 ? (
+            <p className="library-empty">Nothing saved yet. Edit a pattern and press Save.</p>
+          ) : visiblePatterns.length === 0 ? (
+            <p className="library-empty">No patterns with these tags.</p>
+          ) : (
+            <ul className="pattern-list">
+              {visiblePatterns.map((p) => (
+                <PatternRow
+                  key={p.id}
+                  entry={p}
+                  selected={p.id === selectedPatternId}
+                  onSelect={() => setSelectedPatternId(p.id === selectedPatternId ? null : p.id)}
+                />
+              ))}
+            </ul>
+          )}
         </section>
 
         <section className="sets-pane">
