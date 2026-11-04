@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseSlotFilename, slotFilename, trackFilename } from "./files";
-import { PartialWriteError, readDevice, resolveBackupDir, writeSlots } from "./backupDrive";
+import { fingerprint, PartialWriteError, readDevice, writeSlots, type BackupFolder } from "./backupDrive";
 import { emptyPattern, type Pattern } from "../pattern/model";
 import { serializePatternPrm } from "../pattern/prm";
 import { emptySlots, slotLabel, slotSection } from "../library/types";
@@ -30,32 +30,22 @@ describe("slot filenames", () => {
   });
 });
 
-/** Minimal in-memory stand-in for a FileSystemDirectoryHandle. `failOn` makes
- * writes to a given filename throw, to exercise mid-write failure. */
-function fakeBackupDir(files: Map<string, string>, failOn?: string) {
+/** Minimal in-memory BackupFolder. `failOn` makes a write to a given filename
+ * throw, to exercise mid-write failure. Writing a missing file throws, matching
+ * the web backend's create:false semantics. */
+function fakeBackupDir(files: Map<string, string>, failOn?: string): BackupFolder {
   return {
-    async getFileHandle(name: string, opts?: { create?: boolean }) {
-      if (!files.has(name) && !opts?.create) throw new DOMException("NotFound", "NotFoundError");
-      if (!files.has(name)) files.set(name, "");
-      return {
-        async getFile() {
-          return { text: async () => files.get(name)! };
-        },
-        async createWritable() {
-          return {
-            async write(text: string) {
-              if (name === failOn) throw new Error("simulated I/O failure");
-              files.set(name, text);
-            },
-            async close() {},
-          };
-        },
-      };
+    name: "TB-03",
+    async readText(filename: string) {
+      if (!files.has(filename)) throw new Error(`NotFound: ${filename}`);
+      return files.get(filename)!;
     },
-    async getDirectoryHandle() {
-      throw new DOMException("NotFound", "NotFoundError");
+    async writeText(filename: string, text: string) {
+      if (filename === failOn) throw new Error("simulated I/O failure");
+      if (!files.has(filename)) throw new Error(`NotFound: ${filename}`);
+      files.set(filename, text);
     },
-  } as unknown as FileSystemDirectoryHandle;
+  };
 }
 
 /** A pattern the editor can't produce (note out of 0-127) — for validation tests. */
@@ -142,12 +132,11 @@ describe("backup drive IO", () => {
     expect(err.failedLabel).toBe("2-01");
   });
 
-  it("resolveBackupDir accepts a real backup folder and rejects decoys", async () => {
-    const dir = fakeBackupDir(fullDeviceFiles());
-    expect(await resolveBackupDir(dir)).toBe(dir);
-    await expect(resolveBackupDir(fakeBackupDir(new Map()))).rejects.toThrow();
-    // a folder with only slot 0 is no longer enough (fuller fingerprint)
+  it("fingerprint accepts a real backup folder and rejects decoys", async () => {
+    await expect(fingerprint(fakeBackupDir(fullDeviceFiles()))).resolves.toBeUndefined();
+    await expect(fingerprint(fakeBackupDir(new Map()))).rejects.toThrow();
+    // a folder with only slot 0 is not enough (fuller fingerprint)
     const onlySlot0 = new Map([[slotFilename(0), serializePatternPrm(emptyPattern())]]);
-    await expect(resolveBackupDir(fakeBackupDir(onlySlot0))).rejects.toThrow();
+    await expect(fingerprint(fakeBackupDir(onlySlot0))).rejects.toThrow();
   });
 });

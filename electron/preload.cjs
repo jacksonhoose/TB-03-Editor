@@ -1,8 +1,12 @@
-const { contextBridge } = require("electron");
+const { contextBridge, ipcRenderer } = require("electron");
 
-// Expose a minimal, safe surface to the renderer. For now just a flag so the
-// app can tell it's running in Electron; the native device-file bridge (Node
-// fs over IPC) will be added here in the next pass.
+// Minimal, safe surface for the renderer: an Electron flag and the device-file
+// bridge. The main process does the actual Node fs work (main.cjs).
 contextBridge.exposeInMainWorld("tb03native", {
   isElectron: true,
+  device: {
+    open: () => ipcRenderer.invoke("device:open"),
+    read: (path, filename) => ipcRenderer.invoke("device:read", path, filename),
+    write: (path, filename, text) => ipcRenderer.invoke("device:write", path, filename, text),
+  },
 });

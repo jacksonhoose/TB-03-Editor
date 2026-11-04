@@ -5,12 +5,14 @@ import { dbDelete, dbGetAll, dbPut } from "../core/library/db";
 import type { Pattern } from "../core/pattern/model";
 import { clonePattern } from "../core/pattern/edit";
 import {
+  fingerprint,
   fromDeviceSlots,
   PartialWriteError,
   readDevice,
-  resolveBackupDir,
   writeSlots,
+  type BackupFolder,
 } from "../core/device/backupDrive";
+import { openBackup } from "../core/device/backend";
 
 export interface WriteRitual {
   written: number;
@@ -47,7 +49,7 @@ let state: LibraryState = {
   writeRitual: null,
 };
 
-let backupDir: FileSystemDirectoryHandle | null = null;
+let backupDir: BackupFolder | null = null;
 /** True while a device read/write is in flight — guards against overlapping ops. */
 let deviceBusy = false;
 const listeners = new Set<() => void>();
@@ -224,30 +226,24 @@ export const libraryStore = {
   async connectDevice(): Promise<void> {
     if (deviceBusy) return;
     setState({ error: null, notice: null });
-    if (typeof window.showDirectoryPicker !== "function") {
-      setState({
-        error:
-          "This browser doesn't expose the File System Access API, which is needed to reach the TB-03 drive. Use Google Chrome or Edge (Brave and others ship without it).",
-      });
-      return;
-    }
-    let picked: FileSystemDirectoryHandle;
+    let folder: BackupFolder | null;
     try {
-      picked = await window.showDirectoryPicker({ id: "tb03-backup", mode: "readwrite" });
+      folder = await openBackup(); // native auto-detect in Electron, folder picker in the browser
     } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") return; // user cancelled
-      setState({ error: `Folder picker failed: ${message(e)}` });
+      setState({ error: message(e) });
       return;
     }
+    if (!folder) return; // user cancelled
     deviceBusy = true;
     setState({ busy: "Reading device…" });
     try {
-      backupDir = await resolveBackupDir(picked);
+      await fingerprint(folder);
+      backupDir = folder;
       // Safety decision: every connect starts with a full snapshot.
       await snapshotDevice(`Device backup — ${stamp()} (connect)`);
       setState({
         busy: null,
-        deviceName: picked.name,
+        deviceName: folder.name,
         notice: "Device connected. A backup of its 96 patterns and 7 tracks was saved.",
       });
     } catch (e) {
