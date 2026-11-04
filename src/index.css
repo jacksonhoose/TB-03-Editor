@@ -70,9 +70,9 @@ button {
 
 .masthead {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 1.5rem;
-  padding: 0.25rem 0.25rem 1rem;
+  padding: 0.5rem 0.25rem 1rem;
 }
 
 .masthead h1 {
