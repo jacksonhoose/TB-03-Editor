@@ -1,4 +1,7 @@
 import type { BackupFolder } from "./backupDrive";
+import { slotFilename } from "./files";
+
+const FINGERPRINT_FILE = slotFilename(0); // TB03_PTN1_01.PRM
 
 /**
  * File System Access backend (Chrome/Edge in the browser, and in Electron's
@@ -24,6 +27,15 @@ class WebBackupFolder implements BackupFolder {
     const writable = await handle.createWritable();
     await writable.write(text);
     await writable.close();
+  }
+
+  async isMounted(): Promise<boolean> {
+    try {
+      await this.dir.getFileHandle(FINGERPRINT_FILE);
+      return true;
+    } catch {
+      return false; // handle invalidated — the drive unmounted
+    }
   }
 
   async ensureWritable(): Promise<void> {

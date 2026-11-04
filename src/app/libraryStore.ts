@@ -52,6 +52,35 @@ let state: LibraryState = {
 let backupDir: BackupFolder | null = null;
 /** True while a device read/write is in flight — guards against overlapping ops. */
 let deviceBusy = false;
+let mountPoll: ReturnType<typeof setInterval> | null = null;
+const MOUNT_POLL_MS = 4000;
+
+function stopMountPoll(): void {
+  if (mountPoll) {
+    clearInterval(mountPoll);
+    mountPoll = null;
+  }
+}
+
+/** Watch the connected drive; when it unmounts (device powered off / ejected),
+ * clear the connection so the UI stops showing it as connected. */
+function startMountPoll(): void {
+  stopMountPoll();
+  mountPoll = setInterval(async () => {
+    if (!backupDir || deviceBusy) return;
+    let mounted: boolean;
+    try {
+      mounted = await backupDir.isMounted();
+    } catch {
+      mounted = false;
+    }
+    if (!mounted) {
+      backupDir = null;
+      stopMountPoll();
+      setState({ deviceName: null, notice: "Device drive disconnected. Reconnect once it's mounted again." });
+    }
+  }, MOUNT_POLL_MS);
+}
 const listeners = new Set<() => void>();
 const subscribe = (cb: () => void) => (listeners.add(cb), () => void listeners.delete(cb));
 
@@ -241,6 +270,7 @@ export const libraryStore = {
       backupDir = folder;
       // Safety decision: every connect starts with a full snapshot.
       await snapshotDevice(`Device backup — ${stamp()} (connect)`);
+      startMountPoll();
       setState({
         busy: null,
         deviceName: folder.name,
@@ -255,6 +285,7 @@ export const libraryStore = {
   },
 
   disconnectDevice(): void {
+    stopMountPoll();
     backupDir = null;
     setState({ deviceName: null, notice: null });
   },

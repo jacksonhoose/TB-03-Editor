@@ -20,5 +20,6 @@ export async function openElectronBackup(): Promise<BackupFolder | null> {
     name: opened.name,
     readText: (filename) => device.read(opened.path, filename),
     writeText: (filename, text) => device.write(opened.path, filename, text),
+    isMounted: () => device.isMounted(opened.path),
   };
 }

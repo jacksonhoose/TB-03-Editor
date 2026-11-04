@@ -36,6 +36,9 @@ describe("slot filenames", () => {
 function fakeBackupDir(files: Map<string, string>, failOn?: string): BackupFolder {
   return {
     name: "TB-03",
+    async isMounted() {
+      return files.size > 0;
+    },
     async readText(filename: string) {
       if (!files.has(filename)) throw new Error(`NotFound: ${filename}`);
       return files.get(filename)!;

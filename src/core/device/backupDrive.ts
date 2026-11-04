@@ -16,6 +16,8 @@ export interface BackupFolder {
   readonly name: string;
   readText(filename: string): Promise<string>;
   writeText(filename: string, text: string): Promise<void>;
+  /** Cheap check that the drive is still mounted (false once it unmounts). */
+  isMounted(): Promise<boolean>;
   /** Optional pre-write check (e.g. the web permission prompt). */
   ensureWritable?(): Promise<void>;
 }

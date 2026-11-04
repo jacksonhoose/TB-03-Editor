@@ -76,6 +76,11 @@ function registerDeviceBridge() {
     if (!DEVICE_FILE.test(filename)) throw new Error(`refused: ${filename}`);
     await fs.writeFile(path.join(folderPath, filename), text, "utf8");
   });
+
+  // Cheap mount check — the folder (and its fingerprint file) vanishes on unmount.
+  ipcMain.handle("device:isMounted", (_e, folderPath) =>
+    fssync.existsSync(path.join(folderPath, FINGERPRINT)),
+  );
 }
 
 app.whenReady().then(() => {

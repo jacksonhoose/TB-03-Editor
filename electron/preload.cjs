@@ -8,5 +8,6 @@ contextBridge.exposeInMainWorld("tb03native", {
     open: () => ipcRenderer.invoke("device:open"),
     read: (path, filename) => ipcRenderer.invoke("device:read", path, filename),
     write: (path, filename, text) => ipcRenderer.invoke("device:write", path, filename, text),
+    isMounted: (path) => ipcRenderer.invoke("device:isMounted", path),
   },
 });
