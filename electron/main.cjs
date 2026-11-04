@@ -13,7 +13,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 640,
     backgroundColor: "#141518",
-    title: "TB-03 Editor",
+    title: "TeeBee-03 Editor",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,

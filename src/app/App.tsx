@@ -24,7 +24,7 @@ export function App() {
     <div className="app">
       <header className="masthead">
         <h1>
-          TB-03 <span>editor</span>
+          TeeBee-03 <span>editor</span>
         </h1>
         <nav className="views" aria-label="View">
           {VIEWS.map((v) => (
