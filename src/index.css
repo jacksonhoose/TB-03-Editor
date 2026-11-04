@@ -32,6 +32,18 @@
 
 body {
   margin: 0;
+  /* Native-app feel: don't let UI chrome (labels, buttons, the grid) be
+     drag-selected. Text that's meant to be read/copied opts back in below. */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+[contenteditable="true"],
+.log {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 button {
