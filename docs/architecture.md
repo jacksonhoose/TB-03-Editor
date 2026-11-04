@@ -98,12 +98,18 @@ src/
 ### `device/` — the backup-drive file layer
 - **`files.ts`** — slot/track index ↔ device filename mapping (`TB03_PTN…`,
   `TB03_TRACK…`).
-- **`backupDrive.ts`** — all File System Access I/O: `resolveBackupDir`
-  (fingerprints the folder as a real TB-03 backup), `readDevice` (all 96 patterns
-  + 7 tracks), and `writeSlots`. The write is **two-phase**: serialize/validate
-  every target first (so bad data aborts before a byte is written), then write; a
-  mid-write I/O failure throws `PartialWriteError` naming exactly which slots
-  landed, for recovery guidance.
+- **`backupDrive.ts`** — backend-agnostic device I/O over a small `BackupFolder`
+  interface (`readText`/`writeText`): `fingerprint` (proves the folder is a real
+  TB-03 backup), `readDevice` (all 96 patterns + 7 tracks), and `writeSlots`.
+  The write is **two-phase**: serialize/validate every target first (so bad data
+  aborts before a byte is written), then write; a mid-write I/O failure throws
+  `PartialWriteError` naming exactly which slots landed, for recovery guidance.
+- **`webBackend.ts` / `electronBackend.ts` / `backend.ts`** — the two concrete
+  `BackupFolder` implementations and the dispatcher that picks one. In the
+  browser, `webBackend` uses the **File System Access API** (folder picker +
+  permission). In Electron, `electronBackend` calls the main process over IPC,
+  which uses **Node `fs`** and **auto-detects the mounted drive** — no picker, no
+  permission prompt.
 
 ### `library/` — persistence + types
 - **`db.ts`** — a small promise wrapper over IndexedDB (database `tb03-editor`,
@@ -211,6 +217,17 @@ scale math, generator, song resolution, and device write path are all covered.
   are documented in `research/tb03-sysex-protocol.md`.
 - **The library lives only in this browser's IndexedDB** — the current real
   durability gap. File export/import is the top backlog item (`ideas.md`).
-- **Electron port** would be small: reuse all of `src/core` and the React views;
-  rewrite `core/device/backupDrive.ts` against Node `fs` and handle the MIDI
-  permission in the main process.
+## Desktop (Electron)
+
+The app also runs as a desktop window via a thin Electron wrapper (`electron/`),
+reusing the entire web build:
+- **`main.cjs`** — creates the window, grants Web MIDI (incl. SysEx) in the main
+  process (Electron has no permission UI), and implements the device-file IPC
+  (`device:open` auto-detects the TB-03 under `/Volumes`, with a native folder
+  dialog fallback; `device:read`/`device:write` are restricted to `TB03_*.PRM`).
+- **`preload.cjs`** — exposes `window.tb03native` (an `isElectron` flag + the
+  device bridge) to the renderer via `contextBridge`.
+- The renderer is the same Vite app; `core/device/backend.ts` selects the Node-fs
+  backend when `window.tb03native` is present. Vite's `base` is `./` so the built
+  app loads under Electron's `file://` origin. Scripts: `electron:dev` (HMR),
+  `electron:build` (dist). The web build is unaffected.
